@@ -17,6 +17,7 @@ import '../services/drive_service.dart';
 import '../services/secure_backup_export_service.dart';
 import '../services/vault_security_service.dart';
 import '../widgets/duress_decoy_dialog.dart';
+import '../widgets/secure_keyboard.dart';
 import '../theme/cyber_theme.dart';
 import 'browser_extension_screen.dart';
 
@@ -334,9 +335,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
+                  SecurePasswordField(
                     controller: oldCtrl,
                     obscureText: true,
+                    keyboardTitle: 'CURRENT PASSWORD // SCRAMBLED',
                     style: CyberTypography.body(color: Colors.white),
                     decoration: _cyberInputDecoration(
                       labelText: 'Current Master Password',
@@ -345,9 +347,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  SecurePasswordField(
                     controller: newCtrl,
                     obscureText: true,
+                    keyboardTitle: 'NEW PASSWORD // SCRAMBLED',
                     style: CyberTypography.body(color: Colors.white),
                     decoration: _cyberInputDecoration(
                       labelText: 'New Master Password (min 4 chars)',
@@ -356,9 +359,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  SecurePasswordField(
                     controller: confirmCtrl,
                     obscureText: true,
+                    keyboardTitle: 'CONFIRM PASSWORD // SCRAMBLED',
                     style: CyberTypography.body(color: Colors.white),
                     decoration: _cyberInputDecoration(
                       labelText: 'Confirm New Password',

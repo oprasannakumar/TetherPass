@@ -9,6 +9,7 @@ import '../services/drive_service.dart';
 import '../services/secure_backup_export_service.dart';
 import '../services/vault_security_service.dart';
 import '../theme/cyber_theme.dart';
+import '../widgets/secure_keyboard.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -271,9 +272,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 22),
 
           // Password Field
-          TextField(
+          SecurePasswordField(
             controller: _passwordController,
             obscureText: _obscurePassword,
+            keyboardTitle: 'SET MASTER PASSKEY // SCRAMBLED',
             style: CyberTypography.mono(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
               labelText: 'MASTER PASSKEY (MIN 4 CHARS)',
@@ -287,9 +289,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 14),
 
           // Confirm Password Field
-          TextField(
+          SecurePasswordField(
             controller: _confirmController,
             obscureText: _obscureConfirm,
+            keyboardTitle: 'CONFIRM PASSKEY // SCRAMBLED',
             style: CyberTypography.mono(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
               labelText: 'CONFIRM MASTER PASSKEY',

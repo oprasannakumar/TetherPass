@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/vault_security_service.dart';
 import '../theme/cyber_theme.dart';
+import 'secure_keyboard.dart';
 
 /// Shows the stealth Duress Decoy Vault setup dialog in Cyber-Vault styling.
 Future<void> showDuressDecoySetupDialog(BuildContext context, {VoidCallback? onStateChanged}) async {
@@ -80,9 +81,10 @@ Future<void> showDuressDecoySetupDialog(BuildContext context, {VoidCallback? onS
                 ),
               ),
               const SizedBox(height: 16),
-              TextField(
+              SecurePasswordField(
                 controller: pinCtrl,
                 obscureText: true,
+                keyboardTitle: 'DURESS PASSWORD // SCRAMBLED',
                 style: CyberTypography.monoData.copyWith(color: Colors.white, letterSpacing: 2.0),
                 decoration: InputDecoration(
                   labelText: isEnabled ? 'New Duress PIN / Password' : 'Set Duress PIN / Password',
@@ -100,9 +102,10 @@ Future<void> showDuressDecoySetupDialog(BuildContext context, {VoidCallback? onS
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(
+              SecurePasswordField(
                 controller: confirmCtrl,
                 obscureText: true,
+                keyboardTitle: 'CONFIRM DURESS // SCRAMBLED',
                 style: CyberTypography.monoData.copyWith(color: Colors.white, letterSpacing: 2.0),
                 decoration: InputDecoration(
                   labelText: 'Confirm Duress PIN / Password',

@@ -8,6 +8,7 @@ import '../services/auto_lock_service.dart';
 import '../services/database_service.dart';
 import '../services/vault_security_service.dart';
 import '../theme/cyber_theme.dart';
+import '../widgets/secure_keyboard.dart';
 
 /// Cyber-Vault Robotic Unlock Screen
 /// Displays an armored biometric enclave with frosted glassmorphic credential cards,
@@ -408,18 +409,19 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
                         ),
                         const SizedBox(height: 14),
 
-                        // Monospace Password Field with Cyan Refraction
-                        TextField(
+                        // Monospace Password Field with Cyan Refraction & Secure Scrambled Keyboard
+                        SecurePasswordField(
                           controller: _passwordController,
                           obscureText: _obscurePassword,
+                          keyboardTitle: 'MASTER PASSKEY // SCRAMBLED',
                           style: CyberTypography.mono(
                             color: Colors.white,
                             fontSize: 15,
                             letterSpacing: _obscurePassword ? 4.0 : 1.5,
                           ),
-                          onSubmitted: (_) => _unlockWithPassword(),
+                          onSubmitted: _unlockWithPassword,
                           decoration: InputDecoration(
-                            hintText: 'Enter Master Passkey',
+                            hintText: 'Tap to enter Master Passkey',
                             prefixIcon: const Icon(
                               Icons.vpn_key_rounded,
                               color: CyberColors.laserCyan,

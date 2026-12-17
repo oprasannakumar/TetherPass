@@ -4,6 +4,7 @@ import '../services/auth_service.dart';
 import '../services/auto_lock_service.dart';
 import '../services/vault_security_service.dart';
 import '../theme/cyber_theme.dart';
+import 'secure_keyboard.dart';
 
 /// Centralized security helper for biometric and master password authorizations across TetherPass.
 class BiometricAuthHelper {
@@ -79,10 +80,10 @@ class BiometricAuthHelper {
                 style: CyberTypography.body(fontSize: 12, color: CyberColors.textMuted),
               ),
               const SizedBox(height: 16),
-              TextField(
+              SecurePasswordField(
                 controller: ctrl,
                 obscureText: true,
-                autofocus: true,
+                keyboardTitle: 'MASTER PASSWORD // SCRAMBLED',
                 style: CyberTypography.body(color: Colors.white),
                 decoration: InputDecoration(
                   labelText: 'Master Password',
@@ -97,7 +98,7 @@ class BiometricAuthHelper {
                     borderSide: const BorderSide(color: CyberColors.electricMint, width: 1.2),
                   ),
                 ),
-                onSubmitted: (_) async {
+                onSubmitted: () async {
                   final pwd = ctrl.text.trim();
                   if (pwd.isEmpty) {
                     setDlgState(() => errorText = 'Password cannot be empty');
