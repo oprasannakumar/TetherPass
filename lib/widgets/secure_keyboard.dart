@@ -1,7 +1,35 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../theme/cyber_theme.dart';
+
+/// Persists and broadcasts whether the scrambled Secure Keyboard is enabled.
+class SecureKeyboardPrefs {
+  static const _key = 'secure_keyboard_enabled';
+  static const _storage = FlutterSecureStorage();
+  static final ValueNotifier<bool> enabledNotifier = ValueNotifier<bool>(true);
+  static bool _loaded = false;
+
+  static Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final val = await _storage.read(key: _key);
+      if (val != null) {
+        enabledNotifier.value = val == 'true';
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> setEnabled(bool enabled) async {
+    enabledNotifier.value = enabled;
+    _loaded = true;
+    try {
+      await _storage.write(key: _key, value: enabled.toString());
+    } catch (_) {}
+  }
+}
 
 enum _KeyboardMode { letters, numbers, symbols }
 
@@ -61,6 +89,7 @@ class SecurePasswordField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    SecureKeyboardPrefs.load();
     final baseDecoration = decoration ??
         InputDecoration(
           hintText: hintText,
@@ -68,30 +97,51 @@ class SecurePasswordField extends StatelessWidget {
           errorText: errorText,
         );
 
-    return TextField(
-      controller: controller,
-      obscureText: obscureText,
-      readOnly: true,
-      showCursor: true,
-      enableInteractiveSelection: false,
-      autocorrect: false,
-      enableSuggestions: false,
-      style: style ??
-          CyberTypography.mono(
-            color: Colors.white,
-            fontSize: 15,
-            letterSpacing: obscureText ? 4.0 : 1.5,
-          ),
-      decoration: baseDecoration,
-      onTap: () async {
-        FocusScope.of(context).unfocus();
-        await showSecureKeyboardSheet(
-          context: context,
+    return ValueListenableBuilder<bool>(
+      valueListenable: SecureKeyboardPrefs.enabledNotifier,
+      builder: (context, isSecureKeyboardEnabled, _) {
+        if (!isSecureKeyboardEnabled) {
+          return TextField(
+            controller: controller,
+            obscureText: obscureText,
+            style: style ??
+                CyberTypography.mono(
+                  color: Colors.white,
+                  fontSize: 15,
+                  letterSpacing: obscureText ? 4.0 : 1.5,
+                ),
+            decoration: baseDecoration,
+            onChanged: onChanged,
+            onSubmitted: (_) => onSubmitted?.call(),
+          );
+        }
+
+        return TextField(
           controller: controller,
-          title: keyboardTitle,
-          onSubmitted: onSubmitted,
+          obscureText: obscureText,
+          readOnly: true,
+          showCursor: true,
+          enableInteractiveSelection: false,
+          autocorrect: false,
+          enableSuggestions: false,
+          style: style ??
+              CyberTypography.mono(
+                color: Colors.white,
+                fontSize: 15,
+                letterSpacing: obscureText ? 4.0 : 1.5,
+              ),
+          decoration: baseDecoration,
+          onTap: () async {
+            FocusScope.of(context).unfocus();
+            await showSecureKeyboardSheet(
+              context: context,
+              controller: controller,
+              title: keyboardTitle,
+              onSubmitted: onSubmitted,
+            );
+            onChanged?.call(controller.text);
+          },
         );
-        onChanged?.call(controller.text);
       },
     );
   }
@@ -224,26 +274,28 @@ class _SecureKeyboardSheetState extends State<_SecureKeyboardSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
               children: [
-                const Icon(Icons.shield_rounded, color: CyberColors.electricMint, size: 16),
-                const SizedBox(width: 6),
+                const Icon(Icons.shield_rounded, color: CyberColors.electricMint, size: 15),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(
                     widget.title,
                     style: CyberTypography.mono(
                       color: CyberColors.electricMint,
-                      fontSize: 10.5,
+                      fontSize: 9.5,
                       fontWeight: FontWeight.bold,
-                      letterSpacing: 0.8,
+                      letterSpacing: 0.4,
                     ),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const SizedBox(width: 4),
                 // Auto-scramble per tap toggle
                 InkWell(
                   borderRadius: BorderRadius.circular(8),
                   onTap: () => setState(() => _autoScrambleOnTap = !_autoScrambleOnTap),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                     decoration: BoxDecoration(
                       color: _autoScrambleOnTap
                           ? CyberColors.electricMint.withValues(alpha: 0.18)
@@ -256,10 +308,10 @@ class _SecureKeyboardSheetState extends State<_SecureKeyboardSheet> {
                       ),
                     ),
                     child: Text(
-                      _autoScrambleOnTap ? 'AUTO-SHUFFLE: ON' : 'AUTO-SHUFFLE: OFF',
+                      _autoScrambleOnTap ? 'AUTO: ON' : 'AUTO: OFF',
                       style: CyberTypography.mono(
                         color: _autoScrambleOnTap ? CyberColors.electricMint : CyberColors.textMuted,
-                        fontSize: 9,
+                        fontSize: 8.5,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

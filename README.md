@@ -11,10 +11,11 @@ TetherPass includes a companion **Manifest V3 Browser Extension** for Windows, a
 ## 📦 Downloads & Releases
 
 ### 📱 Android Mobile App
-- **⬇️ Direct Download APK**: [**TetherPass.apk (v1.2.1)**](https://github.com/oprasannakumar/TetherPass/releases/latest/download/TetherPass.apk)
+- **⬇️ Direct Download APK**: [**TetherPass.apk (Latest)**](https://github.com/oprasannakumar/TetherPass/releases/latest/download/TetherPass.apk)
 
 ### 💻 Chrome / Edge Browser Extension
-- **⬇️ Direct Download Extension ZIP**: [**TetherPass-Browser-Extension-v1.2.1.zip**](https://github.com/oprasannakumar/TetherPass/releases/latest/download/TetherPass-Browser-Extension-v1.2.1.zip)
+- **⬇️ Direct Download Extension ZIP**: [**TetherPass-Browser-Extension-v1.2.2.zip**](https://github.com/oprasannakumar/TetherPass/releases/latest/download/TetherPass-Browser-Extension-v1.2.2.zip)
+- *(Also bundled directly inside the Android app under **Browser Extension → Send to PC / Download (.zip)** for offline setup!)*
 
 🏷️ **Release Notes & All Versions**: [GitHub Releases Page](https://github.com/oprasannakumar/TetherPass/releases)
 
@@ -24,7 +25,9 @@ TetherPass includes a companion **Manifest V3 Browser Extension** for Windows, a
 
 ### 📱 Android Mobile Application (Flutter)
 - **Zero-Knowledge Encryption**: AES-256-CBC local encryption with user-controlled Master Password and Recovery Key.
-- **Biometric Authentication**: Fingerprint / Face Unlock gating all access and operations.
+- **Biometric Authentication**: Fingerprint / Face Unlock gating vault access and desktop extension pairing.
+- **Secure Scrambled Keyboard**: Custom built-in password keyboard that blocks third-party keyboards/clipboard/predictions and scrambles keys (`Random.secure()`) every time it opens, with an optional **Auto-Shuffle** mode and a Settings toggle to enable/disable.
+- **Embedded Browser Extension Package**: Export or share the ready-to-load Chrome/Edge/Brave extension `.zip` directly from the mobile app without needing GitHub.
 - **Password & Credential Manager**: Store website URLs, usernames, passwords, and secure notes with automatic domain matching.
 - **Multi-Account NetBanking**: Add multiple bank account numbers and corresponding IFSC codes in a single form with swipe-to-delete.
 - **Card Scanner & NFC**: Card number extraction via Google ML Kit OCR and contactless NFC reading.
@@ -116,8 +119,11 @@ flutter pub get
 # Run on connected Android device
 flutter run
 
-# Build release APK
+# Build release APK (universal)
 flutter build apk --release
+
+# Build optimized split-per-ABI APKs (~44 MB for arm64-v8a)
+flutter build apk --release --split-per-abi
 ```
 
 ### 2. Browser Extension Setup (Windows Chrome / Edge)

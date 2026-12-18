@@ -1382,6 +1382,22 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               ),
             ),
 
+            ValueListenableBuilder<bool>(
+              valueListenable: SecureKeyboardPrefs.enabledNotifier,
+              builder: (context, secureKbEnabled, _) {
+                return _buildSettingTile(
+                  icon: Icons.keyboard_alt_outlined,
+                  title: 'Secure Scrambled Keyboard',
+                  subtitle: 'Scramble keys on a private keyboard for passwords',
+                  trailing: Switch(
+                    value: secureKbEnabled,
+                    activeThumbColor: CyberColors.electricMint,
+                    onChanged: (val) => SecureKeyboardPrefs.setEnabled(val),
+                  ),
+                );
+              },
+            ),
+
             _buildSettingTile(
               key: _changePasswordKey,
               icon: Icons.lock_outline_rounded,
