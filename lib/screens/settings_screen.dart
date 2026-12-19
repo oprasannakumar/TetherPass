@@ -353,7 +353,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     keyboardTitle: 'NEW PASSWORD // SCRAMBLED',
                     style: CyberTypography.body(color: Colors.white),
                     decoration: _cyberInputDecoration(
-                      labelText: 'New Master Password (min 4 chars)',
+                      labelText: 'New Master Password (min 12 chars)',
                       hintText: 'Enter new password',
                       prefixIcon: const Icon(Icons.lock_rounded, color: CyberColors.laserCyan, size: 18),
                     ),
@@ -399,8 +399,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     setDialogState(() => err = 'Current password is incorrect.');
                     return;
                   }
-                  if (newP.length < 4) {
-                    setDialogState(() => err = 'New password must be at least 4 characters.');
+                  if (newP.length < 12) {
+                    setDialogState(() => err = 'New password must be at least 12 characters.');
                     return;
                   }
                   if (newP != confP) {

@@ -513,37 +513,49 @@ async function checkPasswordBreached(password) {
 
 async function encryptTetherPassBackup(items, masterPassword) {
   const enc = new TextEncoder();
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(16));
+  const iterations = 600000;
+  const dataKeyBytes = crypto.getRandomValues(new Uint8Array(32));
+  const dataIv = crypto.getRandomValues(new Uint8Array(12));
+  const pwdSalt = crypto.getRandomValues(new Uint8Array(16));
+  const pwdIv = crypto.getRandomValues(new Uint8Array(12));
 
-  const current = fastDeriveKeyBytes(masterPassword, salt, 10000);
-
-  const aesKey = await crypto.subtle.importKey(
-    'raw',
-    current,
-    { name: 'AES-CBC' },
-    false,
-    ['encrypt']
-  );
-
+  const dataAesKey = await crypto.subtle.importKey('raw', dataKeyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
   const payloadJson = JSON.stringify({
-    version: 1,
+    version: 3,
     exported_at: new Date().toISOString(),
-    kdf: 'pbkdf2_dart_hmac',
+    item_count: items.length,
     items: items.map(it => it)
   });
-
-  const encryptedBuffer = await crypto.subtle.encrypt(
-    { name: 'AES-CBC', iv },
-    aesKey,
+  const encryptedDataBuffer = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: dataIv },
+    dataAesKey,
     enc.encode(payloadJson)
   );
 
+  const keyMat = await crypto.subtle.importKey('raw', enc.encode(masterPassword), { name: 'PBKDF2' }, false, ['deriveKey']);
+  const pwdAesKey = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: pwdSalt, iterations, hash: 'SHA-256' },
+    keyMat,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const wrappedKeyBuffer = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: pwdIv },
+    pwdAesKey,
+    dataKeyBytes
+  );
+
   return JSON.stringify({
-    header: 'TETHERPASS_SECURE_BACKUP_V1',
-    salt: uint8ArrayToBase64(salt),
-    iv: uint8ArrayToBase64(iv),
-    data: uint8ArrayToBase64(new Uint8Array(encryptedBuffer))
+    header: 'TETHERPASS_SECURE_BACKUP_V3',
+    version: 3,
+    kdf: 'PBKDF2-HMAC-SHA256',
+    iterations,
+    salt_pwd: uint8ArrayToBase64(pwdSalt),
+    iv_pwd: uint8ArrayToBase64(pwdIv),
+    wrapped_key_pwd: uint8ArrayToBase64(new Uint8Array(wrappedKeyBuffer)),
+    iv_data: uint8ArrayToBase64(dataIv),
+    data: uint8ArrayToBase64(new Uint8Array(encryptedDataBuffer))
   }, null, 2);
 }
 

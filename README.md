@@ -2,7 +2,7 @@
 
 > **Zero-Knowledge Password, Payment Card & Bank Account Manager with Biometric Security and Mobile-Tethered Desktop Autofill**
 
-TetherPass is a privacy-first, zero-knowledge vault for managing logins & passwords, credit cards, debit cards, bank accounts (with multiple IFSC codes), and credentials. All data is encrypted locally on your device with AES-256-CBC and derived via PBKDF2 (10,000 rounds). 
+TetherPass is a privacy-first vault for managing logins & passwords, credit cards, debit cards, bank accounts (with multiple IFSC codes), and credentials. Local vault fields are encrypted with **AES-256-GCM** using a per-record random 12-byte IV, and cloud/offline V3 backups use **PBKDF2-HMAC-SHA256 (600,000 iterations)** with AES-256-GCM envelope encryption.
 
 TetherPass includes a companion **Manifest V3 Browser Extension** for Windows, allowing seamless webpage and app autofill gated by real-time biometric authorization from your phone.
 
@@ -44,7 +44,13 @@ TetherPass includes a companion **Manifest V3 Browser Extension** for Windows, a
 
 ---
 
-## 🔒 Security Architecture
+## 🔒 Security Architecture & Threat Model
+
+- **Local Storage:** Sensitive fields are encrypted with **AES-256-GCM** (per-record random 12-byte IV) using a hardware-backed device key in Android Keystore (`FlutterSecureStorage`).
+- **Backups & Cloud Sync (V3):** Encrypted with **PBKDF2-HMAC-SHA256 (600,000 iterations)** and **AES-256-GCM** envelope encryption. Legacy V1/V2 decryption is retained for backward compatibility.
+- **Residual Risks:**
+  - *Rooted / Compromised Device:* Because the local vault key is stored in Android Keystore rather than derived from the Master Password, an attacker with full root + Keystore extraction on a compromised device could decrypt local SQLite data.
+  - *Google Drive Control Plane:* The extension ↔ phone handshake uses files in Google Drive's `drive.appdata` folder; compromise of the Google account or OAuth token exposes handshake metadata.
 
 ```
 ┌─────────────────────────────────┐               ┌─────────────────────────────────┐

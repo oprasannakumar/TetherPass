@@ -278,7 +278,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             keyboardTitle: 'SET MASTER PASSKEY // SCRAMBLED',
             style: CyberTypography.mono(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
-              labelText: 'MASTER PASSKEY (MIN 4 CHARS)',
+              labelText: 'MASTER PASSKEY (MIN 12 CHARS)',
               prefixIcon: const Icon(Icons.lock_outline_rounded, color: CyberColors.laserCyan),
               suffixIcon: IconButton(
                 icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: CyberColors.textMuted),
@@ -404,8 +404,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               final pwd = _passwordController.text.trim();
               final conf = _confirmController.text.trim();
 
-              if (pwd.length < 4) {
-                setState(() => _step2Error = 'Passkey must be at least 4 characters.');
+              if (pwd.length < 12) {
+                setState(() => _step2Error = 'Passkey must be at least 12 characters.');
                 return;
               }
               if (pwd != conf) {
