@@ -302,6 +302,14 @@ class VaultSecurityService {
 
   // ─── Service-Level Rate Limiting ───────────────────────────────────────────
 
+  static const int maxAttemptsBeforeLockout = 3;
+
+  Future<int> getRemainingAttemptsBeforeLockout() async {
+    final countStr = await _storage.read(key: _keyFailedAttempts);
+    final attempts = int.tryParse(countStr ?? '0') ?? 0;
+    return (maxAttemptsBeforeLockout - attempts).clamp(0, maxAttemptsBeforeLockout);
+  }
+
   Future<int> getLockoutRemainingSeconds() async {
     final untilStr = await _storage.read(key: _keyLockoutUntil);
     if (untilStr == null) return 0;

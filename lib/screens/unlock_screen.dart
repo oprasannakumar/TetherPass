@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +26,8 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
   bool _obscurePassword = true;
   bool _isAuthenticating = false;
   String? _errorMessage;
+  Timer? _lockoutTimer;
+  int _lockoutRemaining = 0;
   late AnimationController _glowController;
   late Animation<double> _glowAnimation;
 
@@ -43,15 +46,59 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncRateLimitState();
       _checkAutoBiometric();
     });
   }
 
   @override
   void dispose() {
+    _lockoutTimer?.cancel();
     _passwordController.dispose();
     _glowController.dispose();
     super.dispose();
+  }
+
+  Future<void> _syncRateLimitState() async {
+    final sec = context.read<VaultSecurityService>();
+    final lockoutSec = await sec.getLockoutRemainingSeconds();
+    if (!mounted) return;
+    if (lockoutSec > 0) {
+      _startLockoutCountdown(lockoutSec);
+    } else {
+      final rem = await sec.getRemainingAttemptsBeforeLockout();
+      if (mounted && rem < VaultSecurityService.maxAttemptsBeforeLockout) {
+        setState(() {
+          _errorMessage = 'INVALID PASSKEY — $rem ${rem == 1 ? 'ATTEMPT' : 'ATTEMPTS'} LEFT';
+        });
+      }
+    }
+  }
+
+  void _startLockoutCountdown(int seconds) {
+    _lockoutTimer?.cancel();
+    setState(() {
+      _lockoutRemaining = seconds;
+      _errorMessage = 'TOO MANY ATTEMPTS — RETRY IN ${_lockoutRemaining}S';
+    });
+    _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_lockoutRemaining <= 1) {
+        timer.cancel();
+        setState(() {
+          _lockoutRemaining = 0;
+          _errorMessage = null;
+        });
+      } else {
+        setState(() {
+          _lockoutRemaining--;
+          _errorMessage = 'TOO MANY ATTEMPTS — RETRY IN ${_lockoutRemaining}S';
+        });
+      }
+    });
   }
 
   Future<void> _checkAutoBiometric() async {
@@ -90,7 +137,7 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
     final sec = context.read<VaultSecurityService>();
     final lockoutSec = await sec.getLockoutRemainingSeconds();
     if (lockoutSec > 0) {
-      setState(() => _errorMessage = 'TOO MANY ATTEMPTS. RETRY IN ${lockoutSec}S');
+      _startLockoutCountdown(lockoutSec);
       return;
     }
 
@@ -125,18 +172,20 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
     if (mounted) {
       setState(() => _isAuthenticating = false);
       if (valid) {
+        _lockoutTimer?.cancel();
         db.isDecoyMode = false;
         HapticFeedback.mediumImpact();
         AutoLockService.markUnlocked();
         Navigator.of(context).pushReplacementNamed('/home');
       } else {
         final backoffSeconds = await sec.recordFailedAuthAttempt();
+        final rem = await sec.getRemainingAttemptsBeforeLockout();
         HapticFeedback.vibrate();
         if (mounted) {
           if (backoffSeconds > 0) {
-            setState(() => _errorMessage = 'INVALID PASSKEY. LOCKED FOR ${backoffSeconds}S');
+            _startLockoutCountdown(backoffSeconds);
           } else {
-            setState(() => _errorMessage = 'AUTHENTICATION FAILED: INVALID PASSKEY');
+            setState(() => _errorMessage = 'INVALID PASSKEY — $rem ${rem == 1 ? 'ATTEMPT' : 'ATTEMPTS'} LEFT');
           }
         }
       }
@@ -483,10 +532,14 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
 
                         // High-Contrast Primary Electric Mint Unlock Button
                         CyberNeonButton(
-                          onPressed: _isAuthenticating ? null : _unlockWithPassword,
-                          label: 'DISARM VAULT',
-                          icon: const Icon(Icons.lock_open_rounded, color: Colors.black, size: 18),
-                          primaryColor: CyberColors.electricMint,
+                          onPressed: (_isAuthenticating || _lockoutRemaining > 0) ? null : _unlockWithPassword,
+                          label: _lockoutRemaining > 0 ? 'LOCKED (${_lockoutRemaining}S)' : 'DISARM VAULT',
+                          icon: Icon(
+                            _lockoutRemaining > 0 ? Icons.timer_outlined : Icons.lock_open_rounded,
+                            color: Colors.black,
+                            size: 18,
+                          ),
+                          primaryColor: _lockoutRemaining > 0 ? CyberColors.crimsonAlert : CyberColors.electricMint,
                           textColor: Colors.black,
                           isLoading: _isAuthenticating,
                         ),

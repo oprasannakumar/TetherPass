@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
@@ -51,13 +52,82 @@ class BiometricAuthHelper {
   }) async {
     final sec = context.read<VaultSecurityService>();
     final ctrl = TextEditingController();
+    int lockoutRemaining = await sec.getLockoutRemainingSeconds();
     String? errorText;
+    if (lockoutRemaining > 0) {
+      errorText = 'Too many attempts — retry in ${lockoutRemaining}s';
+    } else {
+      final rem = await sec.getRemainingAttemptsBeforeLockout();
+      if (rem < VaultSecurityService.maxAttemptsBeforeLockout) {
+        errorText = 'Incorrect password — $rem ${rem == 1 ? 'attempt' : 'attempts'} left';
+      }
+    }
+
+    if (!context.mounted) return false;
+    Timer? lockoutTimer;
+    bool timerStarted = false;
+
+    void startCountdown(StateSetter setDlgState, int seconds, {required bool Function() isAlive}) {
+      lockoutTimer?.cancel();
+      lockoutRemaining = seconds;
+      errorText = 'Too many attempts — retry in ${lockoutRemaining}s';
+      lockoutTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!isAlive()) {
+          t.cancel();
+          return;
+        }
+        if (lockoutRemaining <= 1) {
+          t.cancel();
+          setDlgState(() {
+            lockoutRemaining = 0;
+            errorText = null;
+          });
+        } else {
+          setDlgState(() {
+            lockoutRemaining--;
+            errorText = 'Too many attempts — retry in ${lockoutRemaining}s';
+          });
+        }
+      });
+    }
+
+    Future<void> handleVerify(BuildContext dlgCtx, StateSetter setDlgState) async {
+      final currentLockout = await sec.getLockoutRemainingSeconds();
+      if (currentLockout > 0) {
+        setDlgState(() => startCountdown(setDlgState, currentLockout, isAlive: () => dlgCtx.mounted));
+        return;
+      }
+      final pwd = ctrl.text.trim();
+      if (pwd.isEmpty) {
+        setDlgState(() => errorText = 'Password cannot be empty');
+        return;
+      }
+      final valid = await sec.verifyMasterPassword(pwd);
+      if (valid && dlgCtx.mounted) {
+        lockoutTimer?.cancel();
+        Navigator.of(dlgCtx).pop(true);
+      } else if (dlgCtx.mounted) {
+        final backoff = await sec.recordFailedAuthAttempt();
+        final rem = await sec.getRemainingAttemptsBeforeLockout();
+        if (!dlgCtx.mounted) return;
+        if (backoff > 0) {
+          setDlgState(() => startCountdown(setDlgState, backoff, isAlive: () => dlgCtx.mounted));
+        } else {
+          setDlgState(() => errorText = 'Incorrect password — $rem ${rem == 1 ? 'attempt' : 'attempts'} left');
+        }
+      }
+    }
 
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
+        builder: (context, setDlgState) {
+          if (!timerStarted && lockoutRemaining > 0) {
+            timerStarted = true;
+            startCountdown(setDlgState, lockoutRemaining, isAlive: () => context.mounted);
+          }
+          return AlertDialog(
           backgroundColor: CyberColors.cardSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -98,27 +168,7 @@ class BiometricAuthHelper {
                     borderSide: const BorderSide(color: CyberColors.electricMint, width: 1.2),
                   ),
                 ),
-                onSubmitted: () async {
-                  final lockoutSec = await sec.getLockoutRemainingSeconds();
-                  if (lockoutSec > 0) {
-                    setDlgState(() => errorText = 'Too many attempts. Retry in ${lockoutSec}s');
-                    return;
-                  }
-                  final pwd = ctrl.text.trim();
-                  if (pwd.isEmpty) {
-                    setDlgState(() => errorText = 'Password cannot be empty');
-                    return;
-                  }
-                  final valid = await sec.verifyMasterPassword(pwd);
-                  if (valid && context.mounted) {
-                    Navigator.of(context).pop(true);
-                  } else if (context.mounted) {
-                    final backoff = await sec.recordFailedAuthAttempt();
-                    setDlgState(() => errorText = backoff > 0
-                        ? 'Too many attempts. Locked for ${backoff}s'
-                        : 'Incorrect master password');
-                  }
-                },
+                onSubmitted: () => handleVerify(context, setDlgState),
               ),
             ],
           ),
@@ -131,42 +181,24 @@ class BiometricAuthHelper {
               ),
             ),
             ElevatedButton(
-              onPressed: () async {
-                final lockoutSec = await sec.getLockoutRemainingSeconds();
-                if (lockoutSec > 0) {
-                  setDlgState(() => errorText = 'Too many attempts. Retry in ${lockoutSec}s');
-                  return;
-                }
-                final pwd = ctrl.text.trim();
-                if (pwd.isEmpty) {
-                  setDlgState(() => errorText = 'Password cannot be empty');
-                  return;
-                }
-                final valid = await sec.verifyMasterPassword(pwd);
-                if (valid && context.mounted) {
-                  Navigator.of(context).pop(true);
-                } else if (context.mounted) {
-                  final backoff = await sec.recordFailedAuthAttempt();
-                  setDlgState(() => errorText = backoff > 0
-                      ? 'Too many attempts. Locked for ${backoff}s'
-                      : 'Incorrect master password');
-                }
-              },
+              onPressed: lockoutRemaining > 0 ? null : () => handleVerify(context, setDlgState),
               style: ElevatedButton.styleFrom(
-                backgroundColor: CyberColors.electricMint,
+                backgroundColor: lockoutRemaining > 0 ? CyberColors.crimsonAlert : CyberColors.electricMint,
                 foregroundColor: Colors.black,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               child: Text(
-                'VERIFY',
+                lockoutRemaining > 0 ? 'LOCKED (${lockoutRemaining}S)' : 'VERIFY',
                 style: CyberTypography.mono(fontSize: 12, fontWeight: FontWeight.bold),
               ),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
 
+    lockoutTimer?.cancel();
     return result ?? false;
   }
 }
