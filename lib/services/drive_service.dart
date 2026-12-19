@@ -149,7 +149,7 @@ class DriveService extends ChangeNotifier {
     }
   }
 
-  Future<void> backup({bool forceEmpty = false}) async {
+  Future<void> backup({bool forceEmpty = false, String? masterPassword}) async {
     // DURESS SAFEGUARD: Never overwrite or sync cloud backup when in Decoy Vault mode!
     if (databaseService.isDecoyMode) {
       throw Exception('BLOCKED_DECOY_MODE: Cloud backup is disabled in Decoy Vault mode.');
@@ -178,7 +178,9 @@ class DriveService extends ChangeNotifier {
     }
 
     // Always encrypt cloud backups with Master Password so they can be restored across devices/reinstalls
-    final masterPwd = await vaultSecurityService?.getMasterPassword();
+    final masterPwd = (masterPassword != null && masterPassword.isNotEmpty)
+        ? masterPassword
+        : await vaultSecurityService?.getMasterPassword();
     final recoveryKey = await vaultSecurityService?.getRecoveryKey();
     if (masterPwd == null || masterPwd.isEmpty) {
       throw const MasterPasswordRequiredException('');

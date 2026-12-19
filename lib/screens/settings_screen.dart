@@ -1001,7 +1001,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
 
       if (masterPwd != null && masterPwd.isNotEmpty) {
         try {
-          final items = SecureBackupExportService.importVaultWithPassword(
+          final items = await SecureBackupExportService.importVaultWithPasswordAsync(
             backupPayload: fileContent,
             userPassword: masterPwd,
           );
@@ -1068,7 +1068,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
       await showDialog(
         context: context,
         builder: (ctx) => StatefulBuilder(
-          builder: (context, setDlgState) => AlertDialog(
+          builder: (dlgInnerCtx, setDlgState) => AlertDialog(
             backgroundColor: CyberColors.cardSurface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
@@ -1143,7 +1143,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                   try {
                     int restoredCount = 0;
                     if (fileContent.contains('TETHERPASS_SECURE_BACKUP') || fileContent.contains('CARDVAULT_SECURE_BACKUP')) {
-                      final items = SecureBackupExportService.importVaultWithPassword(
+                      final items = await SecureBackupExportService.importVaultWithPasswordAsync(
                         backupPayload: fileContent,
                         userPassword: pwd,
                       );
@@ -1155,7 +1155,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                       restoredCount = await db.importEncryptedBackup(fileContent, masterPassword: pwd);
                     }
 
-                    if (context.mounted) {
+                    if (mounted) {
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(

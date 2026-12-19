@@ -638,7 +638,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       context: context,
       barrierDismissible: false,
       builder: (dlgCtx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
+        builder: (dlgInnerCtx, setDlgState) => AlertDialog(
           backgroundColor: CyberColors.cardSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
@@ -784,7 +784,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
                   if (isUsingRecoveryKey) {
                     // Decrypted using recovery key! Let user choose their new master password
-                    if (context.mounted) {
+                    if (mounted) {
                       Navigator.pop(dlgCtx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -797,7 +797,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   } else {
                     // Automatically configure vault with this verified Master Password
                     await sec.setupVault(masterPassword: pwd, biometricEnabled: true);
-                    if (context.mounted) {
+                    if (mounted) {
                       Navigator.pop(dlgCtx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -863,7 +863,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         context: context,
         barrierDismissible: false,
         builder: (dlgCtx) => StatefulBuilder(
-          builder: (context, setDlgState) => AlertDialog(
+          builder: (dlgInnerCtx, setDlgState) => AlertDialog(
             backgroundColor: CyberColors.cardSurface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
@@ -1026,7 +1026,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           }
 
                     if (isUsingRecoveryKey) {
-                      if (context.mounted) {
+                      if (mounted) {
                         Navigator.pop(dlgCtx);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -1038,7 +1038,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       }
                     } else {
                       await sec.setupVault(masterPassword: pwd, biometricEnabled: true);
-                      if (context.mounted) {
+                      if (mounted) {
                         Navigator.pop(dlgCtx);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(

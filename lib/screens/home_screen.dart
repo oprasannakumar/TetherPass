@@ -626,6 +626,93 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       }
+    } on MasterPasswordRequiredException {
+      if (!mounted) return;
+      final sec = context.read<VaultSecurityService>();
+      final pwdCtrl = TextEditingController();
+      String? err;
+      final verifiedPwd = await showDialog<String>(
+        context: context,
+        builder: (dlgCtx) => StatefulBuilder(
+          builder: (dlgInnerCtx, setDlgState) => AlertDialog(
+            backgroundColor: CyberColors.cardSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: CyberColors.laserCyan.withValues(alpha: 0.45)),
+            ),
+            title: Text(
+              'CONFIRM MASTER PASSKEY',
+              style: CyberTypography.hudTitle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.bold),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Enter your Master Password to encrypt your Google Drive backup for cross-device restore:',
+                  style: CyberTypography.body(color: CyberColors.textMuted, fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: pwdCtrl,
+                  obscureText: true,
+                  style: CyberTypography.mono(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    labelText: 'Master Password',
+                    errorText: err,
+                    filled: true,
+                    fillColor: CyberColors.elevatedSurface,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dlgCtx),
+                child: Text('CANCEL', style: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: CyberColors.electricMint, foregroundColor: Colors.black),
+                onPressed: () async {
+                  final p = pwdCtrl.text.trim();
+                  if (p.isEmpty) {
+                    setDlgState(() => err = 'Password required');
+                    return;
+                  }
+                  final ok = await sec.verifyMasterPassword(p);
+                  if (!ok) {
+                    setDlgState(() => err = 'Incorrect Master Password');
+                    return;
+                  }
+                  if (dlgCtx.mounted) Navigator.pop(dlgCtx, p);
+                },
+                child: Text('BACKUP NOW', style: CyberTypography.mono(fontSize: 11.5, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (verifiedPwd != null && mounted) {
+        try {
+          await drive.backup(masterPassword: verifiedPwd);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('✓ ${_items.length} items securely backed up to Google Drive!'),
+                backgroundColor: const Color(0xFF1E293B),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Backup failed: $e'), backgroundColor: Colors.red),
+            );
+          }
+        }
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
