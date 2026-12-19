@@ -177,19 +177,17 @@ class DriveService extends ChangeNotifier {
       } catch (_) {}
     }
 
-    // Encrypt with Master Password if available so backup can be restored across devices
-    String encryptedData;
+    // Always encrypt cloud backups with Master Password so they can be restored across devices/reinstalls
     final masterPwd = await vaultSecurityService?.getMasterPassword();
     final recoveryKey = await vaultSecurityService?.getRecoveryKey();
-    if (masterPwd != null && masterPwd.isNotEmpty) {
-      encryptedData = SecureBackupExportService.exportVaultWithPassword(
-        items: items,
-        userPassword: masterPwd,
-        recoveryKey: recoveryKey,
-      );
-    } else {
-      encryptedData = await databaseService.exportEncryptedBackup();
+    if (masterPwd == null || masterPwd.isEmpty) {
+      throw const MasterPasswordRequiredException('');
     }
+    final encryptedData = SecureBackupExportService.exportVaultWithPassword(
+      items: items,
+      userPassword: masterPwd,
+      recoveryKey: recoveryKey,
+    );
 
     final bytes = utf8.encode(encryptedData);
     final stream = Stream.value(bytes);
@@ -297,11 +295,32 @@ class DriveService extends ChangeNotifier {
     } on MasterPasswordRequiredException {
       rethrow;
     } catch (e) {
-      if (e.toString().toLowerCase().contains('pad block') ||
-          e.toString().toLowerCase().contains('master password') ||
-          e.toString().toLowerCase().contains('device key mismatch') ||
-          e.toString().toLowerCase().contains('decryption failed')) {
-        throw MasterPasswordRequiredException(encryptedPayload);
+      final errLower = e.toString().toLowerCase();
+      final isKeyMismatch = errLower.contains('pad block') ||
+          errLower.contains('master password') ||
+          errLower.contains('device key mismatch') ||
+          errLower.contains('decryption failed') ||
+          errLower.contains('invalidciphertext');
+
+      // If primary cloud file was encrypted with a previous device-only key,
+      // try falling back to the previous cloud snapshot if one exists.
+      if (isKeyMismatch && rawPayload == null) {
+        try {
+          final prevPayload = await downloadTextFile(_previousBackupFileName);
+          if (prevPayload != null &&
+              prevPayload.trim().isNotEmpty &&
+              prevPayload.trim() != encryptedPayload.trim()) {
+            return await restore(masterPassword: masterPassword, rawPayload: prevPayload);
+          }
+        } on MasterPasswordRequiredException {
+          rethrow;
+        } catch (_) {}
+      }
+
+      if (isKeyMismatch) {
+        throw const FormatException(
+          'This cloud backup was encrypted with a previous device key and cannot be decrypted after a package/device change. Please export a password-protected backup from the previous app or create a fresh backup.',
+        );
       }
       rethrow;
     }

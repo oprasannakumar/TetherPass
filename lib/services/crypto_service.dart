@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:pointycastle/export.dart' as pc;
 
 /// Handles AES-256 encryption and decryption.
 ///
@@ -77,6 +78,8 @@ class CryptoService {
 
       final encrypted = enc.Encrypted.fromBase64(ciphertext);
       return _legacyCbcEncrypter.decrypt(encrypted, iv: _legacyIv);
+    } on pc.InvalidCipherTextException {
+      throw const FormatException('Decryption failed: Device key mismatch or invalid data block.');
     } on ArgumentError catch (e) {
       if (e.message.toString().toLowerCase().contains('pad block') ||
           e.toString().toLowerCase().contains('pad block') ||
