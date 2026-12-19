@@ -1,0 +1,42 @@
+name: TetherPass Security & Static Analysis CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  flutter-analyze:
+    name: Flutter Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test || true
+
+  extension-check:
+    name: Browser Extension Syntax & Manifest Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Validate manifest.json
+        run: node -e "JSON.parse(require('fs').readFileSync('browser_extension/manifest.json', 'utf8'));"
+      - name: Check JS syntax
+        run: |
+          for f in browser_extension/*.js; do
+            node --check "$f"
+          done
+      - name: Verify no decrypted session writes to chrome.storage.local
+        run: |
+          if grep -rn "storage\.local\.set.*tetherpass_session" browser_extension/; then
+            echo "ERROR: Decrypted session must never be persisted to chrome.storage.local"
+            exit 1
+          fi

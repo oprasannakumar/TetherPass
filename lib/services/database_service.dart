@@ -252,6 +252,33 @@ class DatabaseService {
     await _database.delete(_tableName);
   }
 
+  static const List<String> _encryptedColumns = [
+    'notes',
+    'website',
+    'card_number',
+    'cvv',
+    'account_number',
+    'ifsc_code',
+    'accounts',
+    'user_id',
+    'login_password',
+    'profile_password',
+    'mpin',
+    'cif_number',
+    'totp_secret',
+    'password_history',
+  ];
+
+  bool _hasLegacyCiphertext(Map<String, dynamic> row) {
+    for (final col in _encryptedColumns) {
+      final val = row[col] as String?;
+      if (val != null && val.isNotEmpty && !val.startsWith('gcm:')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<List<VaultItem>> getAllItems() async {
     if (isDecoyMode) {
       return List<VaultItem>.from(_decoyItems);
@@ -260,7 +287,34 @@ class DatabaseService {
       _tableName,
       orderBy: 'bank_name COLLATE NOCASE ASC, nickname COLLATE NOCASE ASC',
     );
-    return rows.map((row) => _decryptItemMap(row)).toList();
+    final items = <VaultItem>[];
+    final toMigrate = <VaultItem>[];
+
+    for (final row in rows) {
+      final item = _decryptItemMap(row);
+      items.add(item);
+      if (_hasLegacyCiphertext(row)) {
+        toMigrate.add(item);
+      }
+    }
+
+    // Automatically re-encrypt any legacy AES-CBC records into per-record AES-256-GCM.
+    if (toMigrate.isNotEmpty) {
+      try {
+        await _database.transaction((txn) async {
+          for (final item in toMigrate) {
+            await txn.update(
+              _tableName,
+              _encryptItemMap(item),
+              where: 'id = ?',
+              whereArgs: [item.id],
+            );
+          }
+        });
+      } catch (_) {}
+    }
+
+    return items;
   }
 
   // ─── Backup & Restore (Encrypted) ──────────────────────────────────────────

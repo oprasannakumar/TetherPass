@@ -195,16 +195,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   await initDesktopDeviceName();
   await loadSavedGoogleAccount();
 
-  // Instant session recovery from session storage or local storage across browser restarts
+  // Instant session recovery strictly from volatile chrome.storage.session
   try {
     let sess = null;
     if (typeof chrome !== 'undefined' && chrome.storage?.session) {
       const data = await chrome.storage.session.get(['tetherpass_session']);
       sess = data?.tetherpass_session;
-    }
-    if (!sess && typeof chrome !== 'undefined' && chrome.storage?.local) {
-      const localData = await chrome.storage.local.get(['tetherpass_session']);
-      sess = localData?.tetherpass_session;
     }
     const now = Date.now();
     if (currentGoogleAccount && sess && sess.isAuthorized && sess.isUnlocked && (!sess.authExpiresAt || now < sess.authExpiresAt)) {

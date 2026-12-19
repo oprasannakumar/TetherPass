@@ -23,14 +23,9 @@ if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
   }
 }
 
-// Validate persisted session on startup: purge ONLY if expired or invalid
+// Purge any legacy decrypted session data from persistent chrome.storage.local on startup
 if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-  chrome.storage.local.get(['tetherpass_session'], (res) => {
-    const s = res?.tetherpass_session;
-    if (s && s.authExpiresAt && Date.now() > s.authExpiresAt) {
-      chrome.storage.local.remove(['tetherpass_session', 'cachedBackupPayload']).catch(() => {});
-    }
-  });
+  chrome.storage.local.remove(['tetherpass_session', 'cachedBackupPayload']).catch(() => {});
 }
 
 // In-memory cache (restored from chrome.storage.session across service worker restarts)
@@ -171,16 +166,6 @@ async function persistSession() {
   } catch (err) {
     console.warn('[TetherPass] Session storage write error:', err);
   }
-
-  // Persist to local storage so that closing and reopening the browser does NOT drop
-  // the active session while its approved duration has time remaining (matching mobile session state)
-  try {
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      await chrome.storage.local.set({ tetherpass_session: sessionData });
-    }
-  } catch (err) {
-    console.warn('[TetherPass] Local storage write error:', err);
-  }
 }
 
 async function restoreSessionIfNeeded() {
@@ -195,17 +180,12 @@ async function restoreSessionIfNeeded() {
     return true;
   }
 
-  // Restore session from chrome.storage.session, falling back to chrome.storage.local across browser restarts
+  // Restore session strictly from volatile chrome.storage.session (memory-only)
   try {
     let sess = null;
     if (typeof chrome !== 'undefined' && chrome.storage?.session) {
       const data = await chrome.storage.session.get('tetherpass_session');
       sess = data?.tetherpass_session;
-    }
-
-    if (!sess && typeof chrome !== 'undefined' && chrome.storage?.local) {
-      const localData = await chrome.storage.local.get('tetherpass_session');
-      sess = localData?.tetherpass_session;
     }
 
     if (sess && sess.isAuthorized && sess.isUnlocked) {
@@ -226,11 +206,6 @@ async function restoreSessionIfNeeded() {
         activeRequestId: sess.activeRequestId || null,
         sessionId: sess.sessionId || null,
       };
-
-      // Ensure session storage is also synced for fast RAM access
-      if (typeof chrome !== 'undefined' && chrome.storage?.session) {
-        chrome.storage.session.set({ tetherpass_session: sess }).catch(() => {});
-      }
 
       return true;
     }
@@ -309,12 +284,6 @@ async function lockVault(reason = 'Vault locked') {
       const sessData = await chrome.storage.session.get('tetherpass_session');
       sessionIdToLock = sessData?.tetherpass_session?.sessionId || sessData?.tetherpass_session?.activeRequestId;
     } catch (_) {}
-    if (!sessionIdToLock) {
-      try {
-        const localData = await chrome.storage.local.get('tetherpass_session');
-        sessionIdToLock = localData?.tetherpass_session?.sessionId || localData?.tetherpass_session?.activeRequestId;
-      } catch (_) {}
-    }
   }
 
   // Clear in-memory state immediately for zero-latency lock
