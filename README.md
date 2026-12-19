@@ -110,8 +110,8 @@ card_vault/
 **Build & Run:**
 ```bash
 # Clone the repository
-git clone https://github.com/oprasannakumar/CardVault.git
-cd CardVault
+git clone https://github.com/oprasannakumar/TetherPass.git
+cd TetherPass
 
 # Install dependencies
 flutter pub get

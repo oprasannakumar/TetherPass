@@ -18,8 +18,11 @@ class CryptoService {
     ),
   );
 
-  late enc.Encrypter _encrypter;
-  late enc.IV _iv;
+  static const _gcmPrefix = 'gcm:';
+
+  late enc.Encrypter _gcmEncrypter;
+  late enc.Encrypter _legacyCbcEncrypter;
+  late enc.IV _legacyIv;
 
   bool _initialised = false;
 
@@ -35,11 +38,7 @@ class CryptoService {
       await _storage.write(key: _keyAlias, value: keyB64);
     }
 
-    // Retrieve or generate a static 16-byte IV.
-    // NOTE: Using a static IV for storage is acceptable here because each
-    // plaintext value (card number, CVV) has low uniqueness variance and the
-    // key is already per-device.  For higher security rotate the IV per
-    // record and store alongside ciphertext.
+    // Legacy static IV kept only for backward-compatible decryption of older records.
     String? ivB64 = await _storage.read(key: _ivAlias);
     if (ivB64 == null) {
       final ivBytes = _generateRandomBytes(16);
@@ -48,28 +47,41 @@ class CryptoService {
     }
 
     final key = enc.Key.fromBase64(keyB64);
-    _iv = enc.IV.fromBase64(ivB64);
-    _encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
+    _legacyIv = enc.IV.fromBase64(ivB64);
+    _gcmEncrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm));
+    _legacyCbcEncrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
     _initialised = true;
   }
 
-  /// Encrypts [plaintext] and returns a Base64-encoded ciphertext string.
+  /// Encrypts [plaintext] using AES-256-GCM with a fresh random 12-byte IV per record.
   String encrypt(String plaintext) {
     _assertInit();
-    final encrypted = _encrypter.encrypt(plaintext, iv: _iv);
-    return encrypted.base64;
+    final iv = enc.IV(_generateRandomBytes(12));
+    final encrypted = _gcmEncrypter.encrypt(plaintext, iv: iv);
+    return '$_gcmPrefix${iv.base64}:${encrypted.base64}';
   }
 
-  /// Decrypts a Base64-encoded [ciphertext] and returns the original string.
+  /// Decrypts [ciphertext] (supports both per-record AES-256-GCM and legacy AES-256-CBC).
   String decrypt(String ciphertext) {
     _assertInit();
     try {
+      if (ciphertext.startsWith(_gcmPrefix)) {
+        final parts = ciphertext.substring(_gcmPrefix.length).split(':');
+        if (parts.length != 2) {
+          throw const FormatException('Decryption failed: Malformed GCM payload.');
+        }
+        final iv = enc.IV.fromBase64(parts[0]);
+        final encrypted = enc.Encrypted.fromBase64(parts[1]);
+        return _gcmEncrypter.decrypt(encrypted, iv: iv);
+      }
+
       final encrypted = enc.Encrypted.fromBase64(ciphertext);
-      return _encrypter.decrypt(encrypted, iv: _iv);
+      return _legacyCbcEncrypter.decrypt(encrypted, iv: _legacyIv);
     } on ArgumentError catch (e) {
       if (e.message.toString().toLowerCase().contains('pad block') ||
           e.toString().toLowerCase().contains('pad block') ||
-          e.toString().toLowerCase().contains('padding')) {
+          e.toString().toLowerCase().contains('padding') ||
+          e.toString().toLowerCase().contains('mac')) {
         throw const FormatException('Decryption failed: Device key mismatch or invalid data block.');
       }
       rethrow;

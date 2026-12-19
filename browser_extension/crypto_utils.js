@@ -180,6 +180,64 @@ async function decryptCardVaultBackup(rawPayload, masterPassword) {
 
   const dec = new TextDecoder();
 
+  // ─── Case 0: V3 Envelope Encryption (Standard PBKDF2-HMAC-SHA256 600k + AES-256-GCM) ───
+  if (payload.header === 'TETHERPASS_SECURE_BACKUP_V3' || payload.version === 3) {
+    if (!payload.wrapped_key_pwd || !payload.iv_pwd || !payload.salt_pwd || !payload.iv_data || !payload.data) {
+      throw new Error('Invalid V3 backup format: missing envelope encryption metadata.');
+    }
+
+    const iterations = payload.iterations || 600000;
+    const enc = new TextEncoder();
+
+    const deriveGcmKey = async (secret, saltBytes) => {
+      const keyMat = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'PBKDF2' }, false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+        keyMat,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['decrypt']
+      );
+    };
+
+    let dataKeyBytes = null;
+    try {
+      const pwdKey = await deriveGcmKey(masterPassword, base64ToUint8Array(payload.salt_pwd));
+      const unwrapped = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: base64ToUint8Array(payload.iv_pwd) },
+        pwdKey,
+        base64ToUint8Array(payload.wrapped_key_pwd)
+      );
+      if (unwrapped.byteLength === 32) dataKeyBytes = new Uint8Array(unwrapped);
+    } catch (_) {}
+
+    if (!dataKeyBytes && payload.wrapped_key_rec && payload.salt_rec && payload.iv_rec) {
+      try {
+        const cleanRec = masterPassword.replace(/[\s\-]/g, '').toUpperCase();
+        const recKey = await deriveGcmKey(cleanRec, base64ToUint8Array(payload.salt_rec));
+        const unwrapped = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: base64ToUint8Array(payload.iv_rec) },
+          recKey,
+          base64ToUint8Array(payload.wrapped_key_rec)
+        );
+        if (unwrapped.byteLength === 32) dataKeyBytes = new Uint8Array(unwrapped);
+      } catch (_) {}
+    }
+
+    if (!dataKeyBytes) {
+      throw new Error('Incorrect Master Password or Recovery Key.');
+    }
+
+    const dataAesKey = await crypto.subtle.importKey('raw', dataKeyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+    const decryptedData = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: base64ToUint8Array(payload.iv_data) },
+      dataAesKey,
+      base64ToUint8Array(payload.data)
+    );
+    const parsed = JSON.parse(dec.decode(decryptedData));
+    return parsed.items || [];
+  }
+
   // ─── Case 1: V2 Envelope Encryption (TETHERPASS_SECURE_BACKUP_V2) ───
   if (payload.header === 'TETHERPASS_SECURE_BACKUP_V2' || payload.version === 2 || payload.wrapped_key_pwd) {
     if (!payload.wrapped_key_pwd || !payload.iv_pwd || !payload.salt_pwd || !payload.iv_data || !payload.data) {
