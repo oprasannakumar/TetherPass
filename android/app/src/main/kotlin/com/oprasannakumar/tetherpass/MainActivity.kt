@@ -1,4 +1,4 @@
-package com.example.card_vault
+package com.oprasannakumar.tetherpass
 
 import android.content.Intent
 import android.net.Uri
@@ -12,7 +12,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterFragmentActivity() {
-    private val CHANNEL = "com.example.card_vault/autofill_bridge"
+    private val CHANNEL = "com.oprasannakumar.tetherpass/autofill_bridge"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,7 +57,7 @@ class MainActivity: FlutterFragmentActivity() {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         try {
                             val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
-                                data = Uri.parse("package:com.example.card_vault")
+                                data = Uri.parse("package:com.oprasannakumar.tetherpass")
                             }
                             startActivity(intent)
                             result.success(true)

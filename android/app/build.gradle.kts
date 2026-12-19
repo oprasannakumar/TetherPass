@@ -14,7 +14,7 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.example.card_vault"
+    namespace = "com.oprasannakumar.tetherpass"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
 
@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.card_vault"
+        applicationId = "com.oprasannakumar.tetherpass"
         minSdk = 24
         targetSdk = 36
         versionCode = flutter.versionCode

@@ -6,7 +6,7 @@ import '../models/vault_item.dart';
 /// Bridges the in-memory vault unlock state and card credentials
 /// to the native Android AutofillService and IME inline suggestions (Gboard).
 class AutofillBridgeService {
-  static const MethodChannel _channel = MethodChannel('com.example.card_vault/autofill_bridge');
+  static const MethodChannel _channel = MethodChannel('com.oprasannakumar.tetherpass/autofill_bridge');
 
   /// Synchronizes the unlock status and cards list to the native RAM-only singleton.
   /// When [isUnlocked] is false, native memory is immediately wiped.

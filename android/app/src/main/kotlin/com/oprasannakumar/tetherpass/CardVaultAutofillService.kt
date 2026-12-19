@@ -1,4 +1,4 @@
-package com.example.card_vault
+package com.oprasannakumar.tetherpass
 
 import android.app.PendingIntent
 import android.app.assist.AssistStructure

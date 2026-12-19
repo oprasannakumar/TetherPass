@@ -1,4 +1,4 @@
-package com.example.card_vault
+package com.oprasannakumar.tetherpass
 
 data class AutofillCard(
     val nickname: String,
