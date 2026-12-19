@@ -154,12 +154,27 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
 
     final db = context.read<DatabaseService>();
 
-    // Check if Duress (Decoy Vault) PIN was entered under coercion
+    // Check Master Password first so normal unlocks only run 1 KDF pass
+    final valid = await sec.verifyMasterPassword(pwd);
+    if (valid) {
+      if (mounted) {
+        setState(() => _isAuthenticating = false);
+        _lockoutTimer?.cancel();
+        db.isDecoyMode = false;
+        HapticFeedback.mediumImpact();
+        AutoLockService.markUnlocked();
+        Navigator.of(context).pushReplacementNamed('/home');
+      }
+      return;
+    }
+
+    // Only check Duress (Decoy Vault) PIN if Master Password did not match
     final isDuress = await sec.isDuressEnabled();
     if (isDuress && await sec.verifyDuressPassword(pwd)) {
       db.isDecoyMode = true;
       if (mounted) {
         setState(() => _isAuthenticating = false);
+        _lockoutTimer?.cancel();
         HapticFeedback.heavyImpact();
         AutoLockService.markUnlocked();
         Navigator.of(context).pushReplacementNamed('/home');
@@ -167,26 +182,16 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
       return;
     }
 
-    final valid = await sec.verifyMasterPassword(pwd);
-
     if (mounted) {
       setState(() => _isAuthenticating = false);
-      if (valid) {
-        _lockoutTimer?.cancel();
-        db.isDecoyMode = false;
-        HapticFeedback.mediumImpact();
-        AutoLockService.markUnlocked();
-        Navigator.of(context).pushReplacementNamed('/home');
-      } else {
-        final backoffSeconds = await sec.recordFailedAuthAttempt();
-        final rem = await sec.getRemainingAttemptsBeforeLockout();
-        HapticFeedback.vibrate();
-        if (mounted) {
-          if (backoffSeconds > 0) {
-            _startLockoutCountdown(backoffSeconds);
-          } else {
-            setState(() => _errorMessage = 'INVALID PASSKEY — $rem ${rem == 1 ? 'ATTEMPT' : 'ATTEMPTS'} LEFT');
-          }
+      final backoffSeconds = await sec.recordFailedAuthAttempt();
+      final rem = await sec.getRemainingAttemptsBeforeLockout();
+      HapticFeedback.vibrate();
+      if (mounted) {
+        if (backoffSeconds > 0) {
+          _startLockoutCountdown(backoffSeconds);
+        } else {
+          setState(() => _errorMessage = 'INVALID PASSKEY — $rem ${rem == 1 ? 'ATTEMPT' : 'ATTEMPTS'} LEFT');
         }
       }
     }

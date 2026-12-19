@@ -27,8 +27,10 @@ class VaultSecurityService {
   static const _keyFailedAttempts = 'vault_failed_attempts';
   static const _keyLockoutUntil = 'vault_lockout_until';
 
-  static const _pbkdf2Prefix = 'pbkdf2_600k:';
-  static const int _pbkdf2Iterations = 600000;
+  static const _pbkdf2Prefix = 'pbkdf2_100k:';
+  static const _legacyPbkdf2600kPrefix = 'pbkdf2_600k:';
+  static const int _pbkdf2Iterations = 100000;
+  static const int _legacyPbkdf2600kIterations = 600000;
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -109,24 +111,33 @@ class VaultSecurityService {
     if (salt == null || expectedHash == null) return false;
 
     bool matches = false;
+    bool needsUpgrade = false;
     if (expectedHash.startsWith(_pbkdf2Prefix)) {
-      final actualHash = await _derivePbkdf2Hash(password, salt);
+      final actualHash = await _derivePbkdf2Hash(password, salt, _pbkdf2Iterations, _pbkdf2Prefix);
       matches = _constantTimeEquals(actualHash, expectedHash);
+    } else if (expectedHash.startsWith(_legacyPbkdf2600kPrefix)) {
+      final actualHash = await _derivePbkdf2Hash(password, salt, _legacyPbkdf2600kIterations, _legacyPbkdf2600kPrefix);
+      matches = _constantTimeEquals(actualHash, expectedHash);
+      needsUpgrade = matches;
     } else {
       final legacyHash = _legacyHashWithSalt(password, salt);
       matches = _constantTimeEquals(legacyHash, expectedHash);
-      if (matches) {
-        final newSalt = _generateRandomSalt(16);
-        final upgradedHash = await _derivePbkdf2Hash(password, newSalt);
-        await _storage.write(key: _keyPasswordSalt, value: newSalt);
-        await _storage.write(key: _keyPasswordHash, value: upgradedHash);
-      }
+      needsUpgrade = matches;
     }
 
     if (matches) {
       await resetFailedAuthAttempts();
       _sessionMasterPassword = password;
       await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
+      if (needsUpgrade) {
+        // Upgrade stored hash to 100k PBKDF2 asynchronously so unlock stays instant
+        Future(() async {
+          final newSalt = _generateRandomSalt(16);
+          final upgradedHash = await _derivePbkdf2Hash(password, newSalt, _pbkdf2Iterations, _pbkdf2Prefix);
+          await _storage.write(key: _keyPasswordSalt, value: newSalt);
+          await _storage.write(key: _keyPasswordHash, value: upgradedHash);
+        });
+      }
     }
     return matches;
   }
@@ -140,7 +151,12 @@ class VaultSecurityService {
     if (expectedHash.startsWith(_pbkdf2Prefix)) {
       final recSalt = await _storage.read(key: _keyRecoverySalt);
       if (recSalt == null) return false;
-      final actualHash = await _derivePbkdf2Hash(cleanKey, recSalt);
+      final actualHash = await _derivePbkdf2Hash(cleanKey, recSalt, _pbkdf2Iterations, _pbkdf2Prefix);
+      return _constantTimeEquals(actualHash, expectedHash);
+    } else if (expectedHash.startsWith(_legacyPbkdf2600kPrefix)) {
+      final recSalt = await _storage.read(key: _keyRecoverySalt);
+      if (recSalt == null) return false;
+      final actualHash = await _derivePbkdf2Hash(cleanKey, recSalt, _legacyPbkdf2600kIterations, _legacyPbkdf2600kPrefix);
       return _constantTimeEquals(actualHash, expectedHash);
     } else {
       final legacyHash = sha256.convert(utf8.encode(cleanKey)).toString();
@@ -272,7 +288,10 @@ class VaultSecurityService {
     if (salt == null || expectedHash == null) return false;
 
     if (expectedHash.startsWith(_pbkdf2Prefix)) {
-      final actualHash = await _derivePbkdf2Hash(password, salt);
+      final actualHash = await _derivePbkdf2Hash(password, salt, _pbkdf2Iterations, _pbkdf2Prefix);
+      return _constantTimeEquals(actualHash, expectedHash);
+    } else if (expectedHash.startsWith(_legacyPbkdf2600kPrefix)) {
+      final actualHash = await _derivePbkdf2Hash(password, salt, _legacyPbkdf2600kIterations, _legacyPbkdf2600kPrefix);
       return _constantTimeEquals(actualHash, expectedHash);
     } else {
       final legacyHash = _legacyHashWithSalt(password, salt);
@@ -340,12 +359,17 @@ class VaultSecurityService {
 
   // ─── Internal helpers ──────────────────────────────────────────────────────
 
-  Future<String> _derivePbkdf2Hash(String input, String salt) async {
+  Future<String> _derivePbkdf2Hash(
+    String input,
+    String salt, [
+    int iterations = _pbkdf2Iterations,
+    String prefix = _pbkdf2Prefix,
+  ]) async {
     return Isolate.run(() {
       final derivator = pc.PBKDF2KeyDerivator(pc.HMac(pc.SHA256Digest(), 64))
-        ..init(pc.Pbkdf2Parameters(Uint8List.fromList(utf8.encode(salt)), _pbkdf2Iterations, 32));
+        ..init(pc.Pbkdf2Parameters(Uint8List.fromList(utf8.encode(salt)), iterations, 32));
       final derived = derivator.process(Uint8List.fromList(utf8.encode(input)));
-      return '$_pbkdf2Prefix${base64Encode(derived)}';
+      return '$prefix${base64Encode(derived)}';
     });
   }
 
