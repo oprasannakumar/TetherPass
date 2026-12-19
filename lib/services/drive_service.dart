@@ -273,7 +273,7 @@ class DriveService extends ChangeNotifier {
         throw MasterPasswordRequiredException(encryptedPayload);
       }
       try {
-        final items = SecureBackupExportService.importVaultWithPassword(
+        final items = await SecureBackupExportService.importVaultWithPasswordAsync(
           backupPayload: encryptedPayload,
           userPassword: pwd,
         );

@@ -632,6 +632,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final passwordCtrl = TextEditingController();
     String? errorText;
     bool isUsingRecoveryKey = false;
+    bool isDecrypting = false;
 
     await showDialog(
       context: context,
@@ -743,8 +744,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           actions: [
             TextButton(
+              onPressed: isDecrypting ? null : () => Navigator.pop(dlgCtx),
               child: Text('CANCEL', style: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12)),
-              onPressed: () => Navigator.pop(dlgCtx),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -752,27 +753,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 foregroundColor: Colors.black,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
-              child: Text(
-                'DECRYPT & RESTORE',
-                style: CyberTypography.mono(fontSize: 11.5, fontWeight: FontWeight.bold),
-              ),
-              onPressed: () async {
-                final pwd = passwordCtrl.text.trim();
-                if (pwd.isEmpty) {
-                  setDlgState(() => errorText = isUsingRecoveryKey ? 'Please enter recovery key' : 'Please enter password');
-                  return;
-                }
+              onPressed: isDecrypting
+                  ? null
+                  : () async {
+                      final pwd = passwordCtrl.text.trim();
+                      if (pwd.isEmpty) {
+                        setDlgState(() => errorText = isUsingRecoveryKey ? 'Please enter recovery key' : 'Please enter password');
+                        return;
+                      }
 
-                try {
-                  int count = 0;
-                  if (payload.contains('TETHERPASS_SECURE_BACKUP') || payload.contains('CARDVAULT_SECURE_BACKUP')) {
-                    final items = SecureBackupExportService.importVaultWithPassword(
-                      backupPayload: payload,
-                      userPassword: pwd,
-                    );
-                    for (final item in items) {
-                      await db.insertItem(item);
-                    }
+                      setDlgState(() {
+                        isDecrypting = true;
+                        errorText = null;
+                      });
+
+                      try {
+                        int count = 0;
+                        if (payload.contains('TETHERPASS_SECURE_BACKUP') || payload.contains('CARDVAULT_SECURE_BACKUP')) {
+                          final items = await SecureBackupExportService.importVaultWithPasswordAsync(
+                            backupPayload: payload,
+                            userPassword: pwd,
+                          );
+                          for (final item in items) {
+                            await db.insertItem(item);
+                          }
                     count = items.length;
                   } else {
                     count = await db.importEncryptedBackup(payload, masterPassword: pwd);
@@ -805,11 +809,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     }
                   }
                 } catch (e) {
-                  setDlgState(() => errorText = isUsingRecoveryKey
-                      ? 'Invalid Recovery Key. Please check the 16 characters.'
-                      : 'Incorrect password. Please verify or use your Recovery Key.');
+                  setDlgState(() {
+                    isDecrypting = false;
+                    errorText = isUsingRecoveryKey
+                        ? 'Invalid Recovery Key. Please check the 16 characters.'
+                        : 'Incorrect password. Please verify or use your Recovery Key.';
+                  });
                 }
               },
+              child: isDecrypting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                    )
+                  : Text(
+                      'DECRYPT & RESTORE',
+                      style: CyberTypography.mono(fontSize: 11.5, fontWeight: FontWeight.bold),
+                    ),
             ),
           ],
         ),
@@ -841,6 +858,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       String? errorText;
       bool isUsingRecoveryKey = false;
 
+      bool isDecrypting = false;
       await showDialog(
         context: context,
         barrierDismissible: false,
@@ -974,8 +992,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             actions: [
               TextButton(
+                onPressed: isDecrypting ? null : () => Navigator.pop(dlgCtx),
                 child: Text('CANCEL', style: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12)),
-                onPressed: () => Navigator.pop(dlgCtx),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -983,26 +1001,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   foregroundColor: Colors.black,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
-                child: Text(
-                  'DECRYPT & RESTORE',
-                  style: CyberTypography.mono(fontSize: 11.5, fontWeight: FontWeight.bold),
-                ),
-                onPressed: () async {
-                  final pwd = passwordCtrl.text.trim();
-                  if (pwd.isEmpty) {
-                    setDlgState(() => errorText = isUsingRecoveryKey ? 'Please enter recovery key' : 'Please enter password');
-                    return;
-                  }
+                onPressed: isDecrypting
+                    ? null
+                    : () async {
+                        final pwd = passwordCtrl.text.trim();
+                        if (pwd.isEmpty) {
+                          setDlgState(() => errorText = isUsingRecoveryKey ? 'Please enter recovery key' : 'Please enter password');
+                          return;
+                        }
 
-                  try {
-                    final items = SecureBackupExportService.importVaultWithPassword(
-                      backupPayload: fileContent,
-                      userPassword: pwd,
-                    );
+                        setDlgState(() {
+                          isDecrypting = true;
+                          errorText = null;
+                        });
 
-                    for (final item in items) {
-                      await db.insertItem(item);
-                    }
+                        try {
+                          final items = await SecureBackupExportService.importVaultWithPasswordAsync(
+                            backupPayload: fileContent,
+                            userPassword: pwd,
+                          );
+
+                          for (final item in items) {
+                            await db.insertItem(item);
+                          }
 
                     if (isUsingRecoveryKey) {
                       if (context.mounted) {
@@ -1029,11 +1050,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       }
                     }
                   } catch (e) {
-                    setDlgState(() => errorText = isUsingRecoveryKey
-                        ? 'Invalid Recovery Key. Please check the 16 characters.'
-                        : 'Incorrect password or incompatible backup file.');
+                    setDlgState(() {
+                      isDecrypting = false;
+                      errorText = isUsingRecoveryKey
+                          ? 'Invalid Recovery Key. Please check the 16 characters.'
+                          : 'Incorrect password or incompatible backup file.';
+                    });
                   }
                 },
+                child: isDecrypting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                      )
+                    : Text(
+                        'DECRYPT & RESTORE',
+                        style: CyberTypography.mono(fontSize: 11.5, fontWeight: FontWeight.bold),
+                      ),
               ),
             ],
           ),

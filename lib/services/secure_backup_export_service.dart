@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as enc;
@@ -84,6 +85,17 @@ class SecureBackupExportService {
     }
 
     return jsonEncode(payloadMap);
+  }
+
+  /// Non-blocking version of [importVaultWithPassword] that runs PBKDF2 in a background isolate.
+  static Future<List<VaultItem>> importVaultWithPasswordAsync({
+    required String backupPayload,
+    required String userPassword,
+  }) {
+    return Isolate.run(() => importVaultWithPassword(
+          backupPayload: backupPayload,
+          userPassword: userPassword,
+        ));
   }
 
   /// Restores [VaultItem] list from a backup payload.
