@@ -99,6 +99,11 @@ class BiometricAuthHelper {
                   ),
                 ),
                 onSubmitted: () async {
+                  final lockoutSec = await sec.getLockoutRemainingSeconds();
+                  if (lockoutSec > 0) {
+                    setDlgState(() => errorText = 'Too many attempts. Retry in ${lockoutSec}s');
+                    return;
+                  }
                   final pwd = ctrl.text.trim();
                   if (pwd.isEmpty) {
                     setDlgState(() => errorText = 'Password cannot be empty');
@@ -108,7 +113,10 @@ class BiometricAuthHelper {
                   if (valid && context.mounted) {
                     Navigator.of(context).pop(true);
                   } else if (context.mounted) {
-                    setDlgState(() => errorText = 'Incorrect master password');
+                    final backoff = await sec.recordFailedAuthAttempt();
+                    setDlgState(() => errorText = backoff > 0
+                        ? 'Too many attempts. Locked for ${backoff}s'
+                        : 'Incorrect master password');
                   }
                 },
               ),
@@ -124,6 +132,11 @@ class BiometricAuthHelper {
             ),
             ElevatedButton(
               onPressed: () async {
+                final lockoutSec = await sec.getLockoutRemainingSeconds();
+                if (lockoutSec > 0) {
+                  setDlgState(() => errorText = 'Too many attempts. Retry in ${lockoutSec}s');
+                  return;
+                }
                 final pwd = ctrl.text.trim();
                 if (pwd.isEmpty) {
                   setDlgState(() => errorText = 'Password cannot be empty');
@@ -133,7 +146,10 @@ class BiometricAuthHelper {
                 if (valid && context.mounted) {
                   Navigator.of(context).pop(true);
                 } else if (context.mounted) {
-                  setDlgState(() => errorText = 'Incorrect master password');
+                  final backoff = await sec.recordFailedAuthAttempt();
+                  setDlgState(() => errorText = backoff > 0
+                      ? 'Too many attempts. Locked for ${backoff}s'
+                      : 'Incorrect master password');
                 }
               },
               style: ElevatedButton.styleFrom(

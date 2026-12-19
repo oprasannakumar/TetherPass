@@ -1,17 +1,22 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:pointycastle/export.dart' as pc;
 import 'crypto_service.dart';
 
-/// Zero-Knowledge security service for Master Password, Biometrics, and Recovery Key.
+/// Security service for Master Password, Biometrics, Duress PIN, and Recovery Key.
 ///
-/// Master Password is NEVER stored; only its salted SHA-256 hash is saved.
+/// Passwords and Recovery Keys are NEVER stored in plaintext; only salted
+/// PBKDF2-HMAC-SHA256 (600,000 iterations) hashes are persisted.
 class VaultSecurityService {
   static const _keyIsOnboarded = 'vault_is_onboarded';
   static const _keyPasswordHash = 'vault_password_hash';
   static const _keyPasswordSalt = 'vault_password_salt';
   static const _keyRecoveryHash = 'vault_recovery_hash';
+  static const _keyRecoverySalt = 'vault_recovery_salt';
   static const _keyRecoveryEncrypted = 'vault_recovery_encrypted';
   static const _keyMasterPasswordEncrypted = 'vault_master_password_encrypted';
   static const _keyBiometricEnabled = 'vault_biometric_enabled';
@@ -19,6 +24,11 @@ class VaultSecurityService {
   static const _keyDuressEnabled = 'vault_duress_enabled';
   static const _keyDuressPasswordSalt = 'vault_duress_password_salt';
   static const _keyDuressPasswordHash = 'vault_duress_password_hash';
+  static const _keyFailedAttempts = 'vault_failed_attempts';
+  static const _keyLockoutUntil = 'vault_lockout_until';
+
+  static const _pbkdf2Prefix = 'pbkdf2_600k:';
+  static const int _pbkdf2Iterations = 600000;
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -50,15 +60,17 @@ class VaultSecurityService {
   }) async {
     final recoveryKey = customRecoveryKey ?? generateRecoveryKey();
 
-    // Generate random salt for master password
+    // Generate random salts and derive PBKDF2-HMAC-SHA256 (600,000 iterations) hashes
     final salt = _generateRandomSalt(16);
-    final passwordHash = _hashWithSalt(masterPassword, salt);
-    final recoveryHash = sha256.convert(utf8.encode(recoveryKey.trim().toUpperCase())).toString();
+    final recSalt = _generateRandomSalt(16);
+    final passwordHash = await _derivePbkdf2Hash(masterPassword, salt);
+    final recoveryHash = await _derivePbkdf2Hash(recoveryKey.trim().toUpperCase(), recSalt);
     final recoveryEncrypted = cryptoService.encrypt(recoveryKey);
     final masterEncrypted = cryptoService.encrypt(masterPassword);
 
     await _storage.write(key: _keyPasswordSalt, value: salt);
     await _storage.write(key: _keyPasswordHash, value: passwordHash);
+    await _storage.write(key: _keyRecoverySalt, value: recSalt);
     await _storage.write(key: _keyRecoveryHash, value: recoveryHash);
     await _storage.write(key: _keyRecoveryEncrypted, value: recoveryEncrypted);
     await _storage.write(key: _keyMasterPasswordEncrypted, value: masterEncrypted);
@@ -68,39 +80,67 @@ class VaultSecurityService {
     return recoveryKey;
   }
 
-  /// Verify Master Password against stored hash
+  /// Verify Master Password against stored hash (auto-migrates legacy SHA-256 to PBKDF2 600k)
   Future<bool> verifyMasterPassword(String password) async {
     final salt = await _storage.read(key: _keyPasswordSalt);
     final expectedHash = await _storage.read(key: _keyPasswordHash);
     if (salt == null || expectedHash == null) return false;
 
-    final actualHash = _hashWithSalt(password, salt);
-    final matches = actualHash == expectedHash;
+    bool matches = false;
+    if (expectedHash.startsWith(_pbkdf2Prefix)) {
+      final actualHash = await _derivePbkdf2Hash(password, salt);
+      matches = _constantTimeEquals(actualHash, expectedHash);
+    } else {
+      final legacyHash = _legacyHashWithSalt(password, salt);
+      matches = _constantTimeEquals(legacyHash, expectedHash);
+      if (matches) {
+        final newSalt = _generateRandomSalt(16);
+        final upgradedHash = await _derivePbkdf2Hash(password, newSalt);
+        await _storage.write(key: _keyPasswordSalt, value: newSalt);
+        await _storage.write(key: _keyPasswordHash, value: upgradedHash);
+      }
+    }
+
     if (matches) {
-      // Ensure master password is saved encrypted for export/import and extension authorization
+      await resetFailedAuthAttempts();
       await _storage.write(key: _keyMasterPasswordEncrypted, value: cryptoService.encrypt(password));
     }
     return matches;
   }
 
-  /// Verify 16-character recovery key (e.g. XXXX-XXXX-XXXX-XXXX)
+  /// Verify 16-character recovery key (auto-migrates legacy unsalted SHA-256 to salted PBKDF2 600k)
   Future<bool> verifyRecoveryKey(String key) async {
     final cleanKey = key.trim().toUpperCase();
     final expectedHash = await _storage.read(key: _keyRecoveryHash);
     if (expectedHash == null) return false;
 
-    final actualHash = sha256.convert(utf8.encode(cleanKey)).toString();
-    return actualHash == expectedHash;
+    if (expectedHash.startsWith(_pbkdf2Prefix)) {
+      final recSalt = await _storage.read(key: _keyRecoverySalt);
+      if (recSalt == null) return false;
+      final actualHash = await _derivePbkdf2Hash(cleanKey, recSalt);
+      return _constantTimeEquals(actualHash, expectedHash);
+    } else {
+      final legacyHash = sha256.convert(utf8.encode(cleanKey)).toString();
+      final matches = _constantTimeEquals(legacyHash, expectedHash);
+      if (matches) {
+        final recSalt = _generateRandomSalt(16);
+        final upgradedHash = await _derivePbkdf2Hash(cleanKey, recSalt);
+        await _storage.write(key: _keyRecoverySalt, value: recSalt);
+        await _storage.write(key: _keyRecoveryHash, value: upgradedHash);
+      }
+      return matches;
+    }
   }
 
   /// Reset Master Password using verified recovery key
   Future<void> resetMasterPassword(String newPassword) async {
     final salt = _generateRandomSalt(16);
-    final passwordHash = _hashWithSalt(newPassword, salt);
+    final passwordHash = await _derivePbkdf2Hash(newPassword, salt);
     final masterEncrypted = cryptoService.encrypt(newPassword);
     await _storage.write(key: _keyPasswordSalt, value: salt);
     await _storage.write(key: _keyPasswordHash, value: passwordHash);
     await _storage.write(key: _keyMasterPasswordEncrypted, value: masterEncrypted);
+    await resetFailedAuthAttempts();
   }
 
   /// Retrieve decrypted Master Password for offline backup export & import encryption
@@ -134,8 +174,10 @@ class VaultSecurityService {
   /// Regenerate Recovery Key from Settings
   Future<String> regenerateRecoveryKey() async {
     final newKey = generateRecoveryKey();
-    final recoveryHash = sha256.convert(utf8.encode(newKey.trim().toUpperCase())).toString();
+    final recSalt = _generateRandomSalt(16);
+    final recoveryHash = await _derivePbkdf2Hash(newKey.trim().toUpperCase(), recSalt);
     final recoveryEncrypted = cryptoService.encrypt(newKey);
+    await _storage.write(key: _keyRecoverySalt, value: recSalt);
     await _storage.write(key: _keyRecoveryHash, value: recoveryHash);
     await _storage.write(key: _keyRecoveryEncrypted, value: recoveryEncrypted);
     return newKey;
@@ -192,7 +234,7 @@ class VaultSecurityService {
   /// Configure or update the Duress Password / PIN
   Future<void> setDuressPassword(String duressPassword) async {
     final salt = _generateRandomSalt(16);
-    final hash = _hashWithSalt(duressPassword, salt);
+    final hash = await _derivePbkdf2Hash(duressPassword, salt);
     await _storage.write(key: _keyDuressPasswordSalt, value: salt);
     await _storage.write(key: _keyDuressPasswordHash, value: hash);
     await _storage.write(key: _keyDuressEnabled, value: 'true');
@@ -207,8 +249,20 @@ class VaultSecurityService {
     final expectedHash = await _storage.read(key: _keyDuressPasswordHash);
     if (salt == null || expectedHash == null) return false;
 
-    final actualHash = _hashWithSalt(password, salt);
-    return actualHash == expectedHash;
+    if (expectedHash.startsWith(_pbkdf2Prefix)) {
+      final actualHash = await _derivePbkdf2Hash(password, salt);
+      return _constantTimeEquals(actualHash, expectedHash);
+    } else {
+      final legacyHash = _legacyHashWithSalt(password, salt);
+      final matches = _constantTimeEquals(legacyHash, expectedHash);
+      if (matches) {
+        final newSalt = _generateRandomSalt(16);
+        final upgradedHash = await _derivePbkdf2Hash(password, newSalt);
+        await _storage.write(key: _keyDuressPasswordSalt, value: newSalt);
+        await _storage.write(key: _keyDuressPasswordHash, value: upgradedHash);
+      }
+      return matches;
+    }
   }
 
   /// Disable the Duress Password feature
@@ -223,9 +277,59 @@ class VaultSecurityService {
     await _storage.deleteAll();
   }
 
+  // ─── Service-Level Rate Limiting ───────────────────────────────────────────
+
+  Future<int> getLockoutRemainingSeconds() async {
+    final untilStr = await _storage.read(key: _keyLockoutUntil);
+    if (untilStr == null) return 0;
+    final untilMs = int.tryParse(untilStr) ?? 0;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (nowMs >= untilMs) return 0;
+    return ((untilMs - nowMs) / 1000).ceil();
+  }
+
+  Future<int> recordFailedAuthAttempt() async {
+    final countStr = await _storage.read(key: _keyFailedAttempts);
+    final attempts = (int.tryParse(countStr ?? '0') ?? 0) + 1;
+    await _storage.write(key: _keyFailedAttempts, value: attempts.toString());
+
+    if (attempts >= 3) {
+      final backoffSeconds = (5 * (1 << (attempts - 3))).clamp(5, 300);
+      final untilMs = DateTime.now().millisecondsSinceEpoch + backoffSeconds * 1000;
+      await _storage.write(key: _keyLockoutUntil, value: untilMs.toString());
+      return backoffSeconds;
+    }
+    return 0;
+  }
+
+  Future<void> resetFailedAuthAttempts() async {
+    await _storage.delete(key: _keyFailedAttempts);
+    await _storage.delete(key: _keyLockoutUntil);
+  }
+
   // ─── Internal helpers ──────────────────────────────────────────────────────
 
-  String _hashWithSalt(String input, String salt) {
+  Future<String> _derivePbkdf2Hash(String input, String salt) async {
+    return Isolate.run(() {
+      final derivator = pc.PBKDF2KeyDerivator(pc.HMac(pc.SHA256Digest(), 64))
+        ..init(pc.Pbkdf2Parameters(Uint8List.fromList(utf8.encode(salt)), _pbkdf2Iterations, 32));
+      final derived = derivator.process(Uint8List.fromList(utf8.encode(input)));
+      return '$_pbkdf2Prefix${base64Encode(derived)}';
+    });
+  }
+
+  bool _constantTimeEquals(String a, String b) {
+    final bytesA = utf8.encode(a);
+    final bytesB = utf8.encode(b);
+    if (bytesA.length != bytesB.length) return false;
+    int diff = 0;
+    for (int i = 0; i < bytesA.length; i++) {
+      diff |= bytesA[i] ^ bytesB[i];
+    }
+    return diff == 0;
+  }
+
+  String _legacyHashWithSalt(String input, String salt) {
     final bytes = utf8.encode('$salt:$input');
     return sha256.convert(bytes).toString();
   }

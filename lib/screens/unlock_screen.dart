@@ -25,8 +25,6 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
   bool _obscurePassword = true;
   bool _isAuthenticating = false;
   String? _errorMessage;
-  int _failedAttempts = 0;
-  DateTime? _lockoutUntil;
   late AnimationController _glowController;
   late Animation<double> _glowAnimation;
 
@@ -89,9 +87,10 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
   }
 
   Future<void> _unlockWithPassword() async {
-    if (_lockoutUntil != null && DateTime.now().isBefore(_lockoutUntil!)) {
-      final remaining = _lockoutUntil!.difference(DateTime.now()).inSeconds + 1;
-      setState(() => _errorMessage = 'TOO MANY ATTEMPTS. RETRY IN ${remaining}S');
+    final sec = context.read<VaultSecurityService>();
+    final lockoutSec = await sec.getLockoutRemainingSeconds();
+    if (lockoutSec > 0) {
+      setState(() => _errorMessage = 'TOO MANY ATTEMPTS. RETRY IN ${lockoutSec}S');
       return;
     }
 
@@ -106,7 +105,6 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
       _errorMessage = null;
     });
 
-    final sec = context.read<VaultSecurityService>();
     final db = context.read<DatabaseService>();
 
     // Check if Duress (Decoy Vault) PIN was entered under coercion
@@ -127,21 +125,19 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
     if (mounted) {
       setState(() => _isAuthenticating = false);
       if (valid) {
-        _failedAttempts = 0;
-        _lockoutUntil = null;
         db.isDecoyMode = false;
         HapticFeedback.mediumImpact();
         AutoLockService.markUnlocked();
         Navigator.of(context).pushReplacementNamed('/home');
       } else {
-        _failedAttempts++;
+        final backoffSeconds = await sec.recordFailedAuthAttempt();
         HapticFeedback.vibrate();
-        if (_failedAttempts >= 3) {
-          final backoffSeconds = (5 * (1 << (_failedAttempts - 3))).clamp(5, 300);
-          _lockoutUntil = DateTime.now().add(Duration(seconds: backoffSeconds));
-          setState(() => _errorMessage = 'INVALID PASSKEY. LOCKED FOR ${backoffSeconds}S');
-        } else {
-          setState(() => _errorMessage = 'AUTHENTICATION FAILED: INVALID PASSKEY');
+        if (mounted) {
+          if (backoffSeconds > 0) {
+            setState(() => _errorMessage = 'INVALID PASSKEY. LOCKED FOR ${backoffSeconds}S');
+          } else {
+            setState(() => _errorMessage = 'AUTHENTICATION FAILED: INVALID PASSKEY');
+          }
         }
       }
     }
