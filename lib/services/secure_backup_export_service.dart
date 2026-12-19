@@ -31,8 +31,8 @@ class SecureBackupExportService {
     required String userPassword,
     String? recoveryKey,
   }) {
-    if (userPassword.length < 4) {
-      throw ArgumentError('Password must be at least 4 characters long.');
+    if (userPassword.length < 12) {
+      throw ArgumentError('Password must be at least 12 characters long.');
     }
 
     final rawJson = jsonEncode({
