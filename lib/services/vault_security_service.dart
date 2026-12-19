@@ -27,9 +27,11 @@ class VaultSecurityService {
   static const _keyFailedAttempts = 'vault_failed_attempts';
   static const _keyLockoutUntil = 'vault_lockout_until';
 
-  static const _pbkdf2Prefix = 'pbkdf2_100k:';
+  static const _pbkdf2Prefix = 'pbkdf2_25k:';
+  static const _legacyPbkdf2100kPrefix = 'pbkdf2_100k:';
   static const _legacyPbkdf2600kPrefix = 'pbkdf2_600k:';
-  static const int _pbkdf2Iterations = 100000;
+  static const int _pbkdf2Iterations = 25000;
+  static const int _legacyPbkdf2100kIterations = 100000;
   static const int _legacyPbkdf2600kIterations = 600000;
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
@@ -115,6 +117,10 @@ class VaultSecurityService {
     if (expectedHash.startsWith(_pbkdf2Prefix)) {
       final actualHash = await _derivePbkdf2Hash(password, salt, _pbkdf2Iterations, _pbkdf2Prefix);
       matches = _constantTimeEquals(actualHash, expectedHash);
+    } else if (expectedHash.startsWith(_legacyPbkdf2100kPrefix)) {
+      final actualHash = await _derivePbkdf2Hash(password, salt, _legacyPbkdf2100kIterations, _legacyPbkdf2100kPrefix);
+      matches = _constantTimeEquals(actualHash, expectedHash);
+      needsUpgrade = matches;
     } else if (expectedHash.startsWith(_legacyPbkdf2600kPrefix)) {
       final actualHash = await _derivePbkdf2Hash(password, salt, _legacyPbkdf2600kIterations, _legacyPbkdf2600kPrefix);
       matches = _constantTimeEquals(actualHash, expectedHash);
@@ -152,6 +158,11 @@ class VaultSecurityService {
       final recSalt = await _storage.read(key: _keyRecoverySalt);
       if (recSalt == null) return false;
       final actualHash = await _derivePbkdf2Hash(cleanKey, recSalt, _pbkdf2Iterations, _pbkdf2Prefix);
+      return _constantTimeEquals(actualHash, expectedHash);
+    } else if (expectedHash.startsWith(_legacyPbkdf2100kPrefix)) {
+      final recSalt = await _storage.read(key: _keyRecoverySalt);
+      if (recSalt == null) return false;
+      final actualHash = await _derivePbkdf2Hash(cleanKey, recSalt, _legacyPbkdf2100kIterations, _legacyPbkdf2100kPrefix);
       return _constantTimeEquals(actualHash, expectedHash);
     } else if (expectedHash.startsWith(_legacyPbkdf2600kPrefix)) {
       final recSalt = await _storage.read(key: _keyRecoverySalt);
@@ -289,6 +300,9 @@ class VaultSecurityService {
 
     if (expectedHash.startsWith(_pbkdf2Prefix)) {
       final actualHash = await _derivePbkdf2Hash(password, salt, _pbkdf2Iterations, _pbkdf2Prefix);
+      return _constantTimeEquals(actualHash, expectedHash);
+    } else if (expectedHash.startsWith(_legacyPbkdf2100kPrefix)) {
+      final actualHash = await _derivePbkdf2Hash(password, salt, _legacyPbkdf2100kIterations, _legacyPbkdf2100kPrefix);
       return _constantTimeEquals(actualHash, expectedHash);
     } else if (expectedHash.startsWith(_legacyPbkdf2600kPrefix)) {
       final actualHash = await _derivePbkdf2Hash(password, salt, _legacyPbkdf2600kIterations, _legacyPbkdf2600kPrefix);
