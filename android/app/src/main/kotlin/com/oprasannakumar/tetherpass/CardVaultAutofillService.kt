@@ -53,10 +53,8 @@ class CardVaultAutofillService : AutofillService() {
 
             // 1. Payment Page detection (supports full forms and multi-step card/expiry/CVV fields)
             val hasTotpFields = detector.totp != null
-            val hasCardFields = (detector.cardNumber != null ||
-                    detector.expiry != null ||
-                    detector.expiryMonth != null ||
-                    detector.cvv != null) && !hasTotpFields
+            val hasCardFields = detector.cardNumber != null ||
+                    ((detector.expiry != null || detector.expiryMonth != null || detector.cvv != null) && !hasTotpFields)
 
             // 2. Login Page detection (supports 2-step username/email, password, or 2FA/TOTP fields)
             val hasLoginFields = detector.password != null || hasTotpFields || detector.username != null
@@ -484,15 +482,31 @@ class CardVaultAutofillService : AutofillService() {
             val raw = "$hintText $idEntry $text $contentDesc $className $htmlTag $htmlAttrs".lowercase()
             val norm = raw.replace('_', ' ').replace('-', ' ').replace('/', ' ').replace('.', ' ')
             val afId = node.autofillId
-            val fieldInfo = if (afId != null) FieldInfo(afId, node.autofillType, node.autofillOptions) else null
+            // Ignore non-autofillable views (TextView, label, div, span, Button, ViewGroup)
+            // so labels like "Card Number" or "Promo code" never steal field bindings.
+            val fieldInfo = if (afId != null && node.autofillType != 0 /* View.AUTOFILL_TYPE_NONE */) {
+                FieldInfo(afId, node.autofillType, node.autofillOptions)
+            } else null
 
             if (fieldInfo != null) {
                 if (node.isFocused) {
                     focusedField = fieldInfo
                 }
 
+                val isNonOtpCode = norm.contains("promo") || norm.contains("coupon") ||
+                    norm.contains("postal") || norm.contains("zip") ||
+                    norm.contains("country") || norm.contains("area") ||
+                    norm.contains("referral") || norm.contains("gift") ||
+                    norm.contains("discount") || norm.contains("voucher") ||
+                    norm.contains("ifsc") || norm.contains("branch") ||
+                    norm.contains("routing") || norm.contains("swift") ||
+                    norm.contains("iban") || norm.contains("captcha") ||
+                    norm.contains("card") || norm.contains("cvv") ||
+                    norm.contains("payment") || norm.contains("credit") ||
+                    norm.contains("debit")
+
                 // 1. 2FA / TOTP / One-Time Passcode Detection
-                val isTotp = hints.any {
+                val isTotp = !isNonOtpCode && (hints.any {
                     it.contains("one-time-code") || it.contains("otp") || it.contains("2fa") ||
                     it.contains("totp") || it.contains("verification") || it.contains("passcode")
                 } || raw.contains("one-time-code") || raw.contains("onetimecode") ||
@@ -502,8 +516,7 @@ class CardVaultAutofillService : AutofillService() {
                      raw.contains("verificationcode") || raw.contains("auth_code") ||
                      raw.contains("auth-code") || norm.contains("verification code") ||
                      norm.contains("two factor") || norm.contains("2 step") || norm.contains("two step") ||
-                     ((norm.contains("security code") || norm.contains("passcode") || norm.contains("code")) &&
-                      !norm.contains("card") && !norm.contains("cvv") && !norm.contains("payment") && !norm.contains("credit") && !norm.contains("debit"))
+                     norm.contains("passcode"))
 
                 // 2. Password detection
                 val isPassword = !isTotp && (hints.any { it.contains("password") } ||
