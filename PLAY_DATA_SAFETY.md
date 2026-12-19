@@ -36,7 +36,7 @@ TetherPass does **not** operate developer servers, ads, or analytics. When Googl
 ---
 
 ## 4. Release Signing & `targetSdk` Checklist (Before Play Upload)
-1. `android/app/build.gradle.kts` explicitly pins `compileSdk = 36`, `minSdk = 24`, and `targetSdk = 35`.
+1. `android/app/build.gradle.kts` explicitly pins `compileSdk = 36`, `minSdk = 24`, and `targetSdk = 36`.
 2. Create an upload keystore and `android/key.properties` (excluded from git via `.gitignore`):
    ```properties
    storePassword=YOUR_STORE_PASSWORD
