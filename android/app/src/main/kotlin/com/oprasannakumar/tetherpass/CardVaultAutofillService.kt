@@ -51,22 +51,89 @@ class CardVaultAutofillService : AutofillService() {
                 detector.traverse(window.rootViewNode)
             }
 
-            // 1. If vault is locked in RAM or app is not running, NEVER prompt or show autofill
-            if (!AutofillBridge.isUnlocked) {
+            // 1. Payment Page detection (supports full forms and multi-step card/expiry/CVV fields)
+            val hasTotpFields = detector.totp != null
+            val hasCardFields = (detector.cardNumber != null ||
+                    detector.expiry != null ||
+                    detector.expiryMonth != null ||
+                    detector.cvv != null) && !hasTotpFields
+
+            // 2. Login Page detection (supports 2-step username/email, password, or 2FA/TOTP fields)
+            val hasLoginFields = detector.password != null || hasTotpFields || detector.username != null
+
+            if (!hasCardFields && !hasLoginFields) {
                 callback.onSuccess(null)
                 return
             }
 
-            // 2. Strict Payment Page detection (must have card number field or expiry + cvv)
-            val hasTotpFields = detector.totp != null
-            val hasCardFields = (detector.cardNumber != null || (detector.expiry != null && detector.cvv != null)) &&
-                    !hasTotpFields
+            val inlineRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                request.inlineSuggestionsRequest
+            } else null
 
-            // 3. Strict Login Page detection (must have password field or 2FA/TOTP field)
-            val hasLoginFields = detector.password != null || hasTotpFields
+            val specs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlineRequest != null) {
+                inlineRequest.inlinePresentationSpecs
+            } else null
 
-            if (!hasCardFields && !hasLoginFields) {
-                callback.onSuccess(null)
+            // 3. If vault is locked in RAM, prompt the user to unlock TetherPass when relevant fields exist
+            if (!AutofillBridge.isUnlocked) {
+                val authIds = listOfNotNull(
+                    detector.cardNumber?.id,
+                    detector.holder?.id,
+                    detector.expiry?.id,
+                    detector.expiryMonth?.id,
+                    detector.expiryYear?.id,
+                    detector.cvv?.id,
+                    detector.username?.id,
+                    detector.password?.id,
+                    detector.totp?.id
+                ).distinct().toTypedArray()
+
+                if (authIds.isEmpty()) {
+                    callback.onSuccess(null)
+                    return
+                }
+
+                val authIntent = Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val authSender = PendingIntent.getActivity(
+                    this,
+                    1001,
+                    authIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                ).intentSender
+
+                val authRemoteViews = RemoteViews(packageName, R.layout.autofill_dropdown_item).apply {
+                    setTextViewText(R.id.autofill_title, "Unlock TetherPass")
+                    setTextViewText(R.id.autofill_subtitle, "Tap to unlock vault for autofill")
+                }
+
+                val authResponseBuilder = FillResponse.Builder()
+                var authInlinePresentation: InlinePresentation? = null
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && specs != null && specs.isNotEmpty()) {
+                    try {
+                        val spec = specs[0]
+                        val emptyIntent = PendingIntent.getActivity(
+                            applicationContext,
+                            0,
+                            Intent(),
+                            PendingIntent.FLAG_IMMUTABLE
+                        )
+                        val contentBuilder = InlineSuggestionUi.newContentBuilder(emptyIntent)
+                            .setTitle("Unlock TetherPass")
+                            .setContentDescription("Unlock TetherPass for autofill")
+                            .setSubtitle("Tap to unlock")
+                        authInlinePresentation = InlinePresentation(contentBuilder.build().slice, spec, false)
+                    } catch (_: Exception) {}
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && authInlinePresentation != null) {
+                    authResponseBuilder.setAuthentication(authIds, authSender, authRemoteViews, authInlinePresentation)
+                } else {
+                    authResponseBuilder.setAuthentication(authIds, authSender, authRemoteViews)
+                }
+
+                callback.onSuccess(authResponseBuilder.build())
                 return
             }
 
@@ -79,14 +146,6 @@ class CardVaultAutofillService : AutofillService() {
 
             val responseBuilder = FillResponse.Builder()
             var hasDatasets = false
-
-            val inlineRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                request.inlineSuggestionsRequest
-            } else null
-
-            val specs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlineRequest != null) {
-                inlineRequest.inlinePresentationSpecs
-            } else null
 
             // ── 0. 2FA / TOTP VERIFICATION CODES AUTOFILL ──
             if (hasTotpFields && passwords.isNotEmpty()) {

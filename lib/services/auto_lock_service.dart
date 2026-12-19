@@ -85,6 +85,7 @@ class AutoLockService {
   /// Checks in-app user inactivity. Called periodically while app is open.
   static void checkInAppInactivity() {
     if (isNeverLock || isLocked || isAuthenticating) return;
+    if (_pausedAt != null) return; // Background timeout is handled on resume
     if (_cachedTimeout <= 0) return; // 0 is immediately on app switch, -1 is never
 
     final idleSeconds = DateTime.now().difference(_lastActivityAt).inSeconds;
