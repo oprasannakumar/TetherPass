@@ -638,13 +638,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       barrierDismissible: false,
       builder: (dlgCtx) => StatefulBuilder(
         builder: (context, setDlgState) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
+          backgroundColor: CyberColors.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: CyberColors.laserCyan.withValues(alpha: 0.45), width: 1.2),
+          ),
+          title: Row(
             children: [
-              Icon(Icons.cloud_download_rounded, color: Color(0xFFFF6F00)),
-              SizedBox(width: 8),
-              Text('Cloud Backup Detected', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 16)),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: CyberColors.laserCyan.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: CyberColors.laserCyan.withValues(alpha: 0.4)),
+                ),
+                child: const Icon(Icons.cloud_download_rounded, color: CyberColors.laserCyan, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'CLOUD BACKUP DETECTED',
+                  style: CyberTypography.hudTitle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14.5),
+                ),
+              ),
             ],
           ),
           content: SingleChildScrollView(
@@ -655,31 +671,63 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Text(
                   isUsingRecoveryKey
                       ? 'Enter your 16-character Emergency Recovery Key (XXXX-XXXX-XXXX-XXXX):'
-                      : 'This Google Drive backup is encrypted with a Master Password.\n\nEnter password to decrypt and restore:',
-                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      : 'This Google Drive backup is encrypted with your Master Passkey. Enter it below to decrypt and restore:',
+                  style: CyberTypography.body(color: CyberColors.textMuted, fontSize: 12.5),
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: passwordCtrl,
-                  obscureText: !isUsingRecoveryKey,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
-                  decoration: InputDecoration(
-                    labelText: isUsingRecoveryKey ? 'Recovery Key' : 'Master Password',
-                    hintText: isUsingRecoveryKey ? 'XXXX-XXXX-XXXX-XXXX' : 'Enter your Master Password',
-                    errorText: errorText,
-                    prefixIcon: Icon(isUsingRecoveryKey ? Icons.vpn_key_rounded : Icons.lock_rounded, color: const Color(0xFFFF6F00)),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                const SizedBox(height: 14),
+                if (isUsingRecoveryKey)
+                  TextField(
+                    controller: passwordCtrl,
+                    obscureText: false,
+                    style: CyberTypography.mono(color: Colors.white, fontSize: 13.5),
+                    decoration: InputDecoration(
+                      labelText: 'Recovery Key',
+                      labelStyle: CyberTypography.mono(color: CyberColors.electricMint, fontSize: 12),
+                      hintText: 'XXXX-XXXX-XXXX-XXXX',
+                      hintStyle: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12),
+                      errorText: errorText,
+                      errorStyle: CyberTypography.mono(color: CyberColors.crimsonAlert, fontSize: 11),
+                      prefixIcon: const Icon(Icons.vpn_key_rounded, color: CyberColors.electricMint, size: 18),
+                      filled: true,
+                      fillColor: CyberColors.elevatedSurface,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: CyberColors.electricMint, width: 1.2),
+                      ),
+                    ),
+                  )
+                else
+                  SecurePasswordField(
+                    controller: passwordCtrl,
+                    obscureText: true,
+                    keyboardTitle: 'MASTER PASSKEY // SCRAMBLED',
+                    style: CyberTypography.mono(color: Colors.white, fontSize: 14),
+                    decoration: InputDecoration(
+                      labelText: 'Master Password',
+                      labelStyle: CyberTypography.mono(color: CyberColors.laserCyan, fontSize: 12),
+                      hintText: 'Tap to enter Master Password',
+                      hintStyle: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12),
+                      errorText: errorText,
+                      errorStyle: CyberTypography.mono(color: CyberColors.crimsonAlert, fontSize: 11),
+                      prefixIcon: const Icon(Icons.lock_rounded, color: CyberColors.laserCyan, size: 18),
+                      filled: true,
+                      fillColor: CyberColors.elevatedSurface,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: CyberColors.laserCyan, width: 1.2),
+                      ),
+                    ),
                   ),
-                ),
+                const SizedBox(height: 6),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                     child: Text(
-                      isUsingRecoveryKey ? 'Use Master Password instead' : 'Forgot Password? Use 16-char Recovery Key',
-                      style: const TextStyle(color: Color(0xFF0284C7), fontSize: 12, fontWeight: FontWeight.w600),
+                      isUsingRecoveryKey ? 'Use Master Password instead' : 'Forgot Password? Use Recovery Key',
+                      style: CyberTypography.mono(color: CyberColors.laserCyan, fontSize: 11, fontWeight: FontWeight.w600),
                     ),
                     onPressed: () {
                       setDlgState(() {
@@ -695,12 +743,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           actions: [
             TextButton(
-              child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+              child: Text('CANCEL', style: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12)),
               onPressed: () => Navigator.pop(dlgCtx),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF6F00)),
-              child: const Text('Decrypt & Finish Setup'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: CyberColors.electricMint,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text(
+                'DECRYPT & RESTORE',
+                style: CyberTypography.mono(fontSize: 11.5, fontWeight: FontWeight.bold),
+              ),
               onPressed: () async {
                 final pwd = passwordCtrl.text.trim();
                 if (pwd.isEmpty) {
@@ -791,13 +846,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         barrierDismissible: false,
         builder: (dlgCtx) => StatefulBuilder(
           builder: (context, setDlgState) => AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Row(
+            backgroundColor: CyberColors.cardSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: CyberColors.electricMint.withValues(alpha: 0.45), width: 1.2),
+            ),
+            title: Row(
               children: [
-                Icon(Icons.file_open_rounded, color: Color(0xFFFF6F00)),
-                SizedBox(width: 8),
-                Text('Decrypt Backup File', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 16)),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: CyberColors.electricMint.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: CyberColors.electricMint.withValues(alpha: 0.4)),
+                  ),
+                  child: const Icon(Icons.file_open_rounded, color: CyberColors.electricMint, size: 18),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'DECRYPT BACKUP FILE',
+                    style: CyberTypography.hudTitle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14.5),
+                  ),
+                ),
               ],
             ),
             content: SingleChildScrollView(
@@ -805,32 +876,89 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Selected: $fileName\n\n${isUsingRecoveryKey ? 'Enter your 16-character Emergency Recovery Key:' : 'Enter the Master Password used when this backup was created:'}',
-                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: passwordCtrl,
-                    obscureText: !isUsingRecoveryKey,
-                    style: const TextStyle(color: Color(0xFF0F172A)),
-                    decoration: InputDecoration(
-                      labelText: isUsingRecoveryKey ? 'Recovery Key' : 'Master Password',
-                      hintText: isUsingRecoveryKey ? 'XXXX-XXXX-XXXX-XXXX' : 'Enter your Master Password',
-                      errorText: errorText,
-                      prefixIcon: Icon(isUsingRecoveryKey ? Icons.vpn_key_rounded : Icons.key_rounded, color: const Color(0xFFFF6F00)),
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: CyberColors.elevatedSurface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.description_outlined, color: CyberColors.laserCyan, size: 16),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            fileName,
+                            style: CyberTypography.mono(color: Colors.white, fontSize: 11.5),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  Text(
+                    isUsingRecoveryKey
+                        ? 'Enter your 16-character Emergency Recovery Key:'
+                        : 'Enter the Master Password used when this backup was created:',
+                    style: CyberTypography.body(color: CyberColors.textMuted, fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 12),
+                  if (isUsingRecoveryKey)
+                    TextField(
+                      controller: passwordCtrl,
+                      obscureText: false,
+                      style: CyberTypography.mono(color: Colors.white, fontSize: 13.5),
+                      decoration: InputDecoration(
+                        labelText: 'Recovery Key',
+                        labelStyle: CyberTypography.mono(color: CyberColors.electricMint, fontSize: 12),
+                        hintText: 'XXXX-XXXX-XXXX-XXXX',
+                        hintStyle: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12),
+                        errorText: errorText,
+                        errorStyle: CyberTypography.mono(color: CyberColors.crimsonAlert, fontSize: 11),
+                        prefixIcon: const Icon(Icons.vpn_key_rounded, color: CyberColors.electricMint, size: 18),
+                        filled: true,
+                        fillColor: CyberColors.elevatedSurface,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: CyberColors.electricMint, width: 1.2),
+                        ),
+                      ),
+                    )
+                  else
+                    SecurePasswordField(
+                      controller: passwordCtrl,
+                      obscureText: true,
+                      keyboardTitle: 'BACKUP PASSKEY // SCRAMBLED',
+                      style: CyberTypography.mono(color: Colors.white, fontSize: 14),
+                      decoration: InputDecoration(
+                        labelText: 'Master Password',
+                        labelStyle: CyberTypography.mono(color: CyberColors.laserCyan, fontSize: 12),
+                        hintText: 'Tap to enter Master Password',
+                        hintStyle: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12),
+                        errorText: errorText,
+                        errorStyle: CyberTypography.mono(color: CyberColors.crimsonAlert, fontSize: 11),
+                        prefixIcon: const Icon(Icons.key_rounded, color: CyberColors.laserCyan, size: 18),
+                        filled: true,
+                        fillColor: CyberColors.elevatedSurface,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: CyberColors.laserCyan, width: 1.2),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 6),
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                       child: Text(
-                        isUsingRecoveryKey ? 'Use Master Password instead' : 'Forgot Password? Use 16-char Recovery Key',
-                        style: const TextStyle(color: Color(0xFF0284C7), fontSize: 12, fontWeight: FontWeight.w600),
+                        isUsingRecoveryKey ? 'Use Master Password instead' : 'Forgot Password? Use Recovery Key',
+                        style: CyberTypography.mono(color: CyberColors.laserCyan, fontSize: 11, fontWeight: FontWeight.w600),
                       ),
                       onPressed: () {
                         setDlgState(() {
@@ -846,12 +974,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             actions: [
               TextButton(
-                child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
+                child: Text('CANCEL', style: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12)),
                 onPressed: () => Navigator.pop(dlgCtx),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF6F00)),
-                child: const Text('Decrypt & Finish Setup'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: CyberColors.electricMint,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text(
+                  'DECRYPT & RESTORE',
+                  style: CyberTypography.mono(fontSize: 11.5, fontWeight: FontWeight.bold),
+                ),
                 onPressed: () async {
                   final pwd = passwordCtrl.text.trim();
                   if (pwd.isEmpty) {
