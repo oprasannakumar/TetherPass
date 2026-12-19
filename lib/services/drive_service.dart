@@ -74,6 +74,43 @@ class DriveService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Permanently deletes ALL TetherPass cloud backups, device registrations,
+  /// and browser-extension session/request files from the user's Google Drive
+  /// appDataFolder, then revokes & disconnects Google Sign-In.
+  Future<int> deleteAllCloudData() async {
+    final api = await _getDriveApi();
+    int deletedCount = 0;
+    String? pageToken;
+
+    do {
+      final fileList = await api.files.list(
+        spaces: 'appDataFolder',
+        $fields: 'nextPageToken, files(id, name)',
+        pageToken: pageToken,
+      );
+      final files = fileList.files ?? [];
+      for (final file in files) {
+        final id = file.id;
+        if (id != null && id.isNotEmpty) {
+          await api.files.delete(id);
+          deletedCount++;
+        }
+      }
+      pageToken = fileList.nextPageToken;
+    } while (pageToken != null && pageToken.isNotEmpty);
+
+    try {
+      await _googleSignIn.disconnect();
+    } catch (_) {
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+    }
+    _currentUser = null;
+    notifyListeners();
+    return deletedCount;
+  }
+
   /// Attempts silent sign-in using cached credentials.
   Future<bool> trySilentSignIn() async {
     try {

@@ -16,6 +16,7 @@ import '../services/database_service.dart';
 import '../services/drive_service.dart';
 import '../services/secure_backup_export_service.dart';
 import '../services/vault_security_service.dart';
+import '../widgets/biometric_auth_helper.dart';
 import '../widgets/duress_decoy_dialog.dart';
 import '../widgets/secure_keyboard.dart';
 import '../theme/cyber_theme.dart';
@@ -1576,12 +1577,180 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               },
             ),
 
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: CyberColors.electricMint),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'PRIVACY & DATA CONTROLS',
+                  style: CyberTypography.mono(
+                    color: CyberColors.electricMint,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            _buildSettingTile(
+              icon: Icons.privacy_tip_outlined,
+              title: 'Privacy Policy',
+              subtitle: 'View data handling, encryption & retention policy',
+              iconColor: CyberColors.electricMint,
+              onTap: () async {
+                final uri = Uri.parse('https://github.com/oprasannakumar/TetherPass/blob/main/PRIVACY_POLICY.md');
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              },
+            ),
+
+            _buildSettingTile(
+              icon: Icons.verified_user_outlined,
+              title: 'Permissions & Autofill Disclosure',
+              subtitle: 'How Camera, NFC, Biometrics & Autofill are used',
+              iconColor: CyberColors.laserCyan,
+              onTap: _showPermissionDisclosuresDialog,
+            ),
+
+            _buildSettingTile(
+              icon: Icons.delete_forever_rounded,
+              title: 'Delete Cloud & Account Data',
+              subtitle: 'Permanently delete Drive backups, device IDs & unlink Google',
+              iconColor: CyberColors.crimsonAlert,
+              onTap: _deleteCloudAndAccountData,
+            ),
+
             const SizedBox(height: 30),
           ],
         ),
       ),
     ),
     );
+  }
+
+  Future<void> _showPermissionDisclosuresDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: CyberColors.cardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: CyberColors.laserCyan.withValues(alpha: 0.4)),
+        ),
+        title: Text(
+          'PERMISSIONS & AUTOFILL',
+          style: CyberTypography.hudTitle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _disclosureRow('Camera (OCR & QR)', 'Used only when you tap Scan Card or Scan QR. Processed locally on-device via ML Kit; no images are saved or uploaded.'),
+              const SizedBox(height: 12),
+              _disclosureRow('NFC Contactless', 'Used only when you tap NFC Scan while adding/editing a card to read public card number & expiry locally.'),
+              const SizedBox(height: 12),
+              _disclosureRow('Android Autofill Service', 'Optional system autofill for apps and browsers. Disabled by default until you enable TetherPass in Android System Settings, and active only while your vault is unlocked.'),
+              const SizedBox(height: 12),
+              _disclosureRow('Google Drive AppData', 'Optional encrypted sync stored strictly in your own Google Drive hidden appDataFolder. No developer servers exist.'),
+            ],
+          ),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            style: ElevatedButton.styleFrom(backgroundColor: CyberColors.electricMint, foregroundColor: Colors.black),
+            child: Text('CLOSE', style: CyberTypography.mono(fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _disclosureRow(String title, String body) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: CyberTypography.mono(color: CyberColors.electricMint, fontSize: 12, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text(body, style: CyberTypography.body(color: CyberColors.textMuted, fontSize: 12)),
+      ],
+    );
+  }
+
+  Future<void> _deleteCloudAndAccountData() async {
+    final drive = context.read<DriveService>();
+    if (!drive.isSignedIn) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No Google account is currently linked.')),
+        );
+      }
+      return;
+    }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: CyberColors.cardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: CyberColors.crimsonAlert.withValues(alpha: 0.6)),
+        ),
+        title: Text(
+          'DELETE CLOUD & ACCOUNT DATA?',
+          style: CyberTypography.hudTitle(color: CyberColors.crimsonAlert, fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'This permanently deletes ALL encrypted backups, device registrations, and extension pairing/session files from your Google Drive appDataFolder, and unlinks your Google account.\n\nYour local vault on this phone will remain intact unless you also wipe it.',
+          style: CyberTypography.body(color: CyberColors.textMuted, fontSize: 12.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('CANCEL', style: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: CyberColors.crimsonAlert, foregroundColor: Colors.white),
+            child: Text('DELETE CLOUD DATA', style: CyberTypography.mono(fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !mounted) return;
+
+    final authed = await BiometricAuthHelper.authenticate(
+      context,
+      reason: 'Confirm authorization to permanently delete all TetherPass cloud & account data',
+      title: 'Delete Cloud & Account Data',
+    );
+    if (!authed || !mounted) return;
+
+    try {
+      final deletedCount = await drive.deleteAllCloudData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Deleted $deletedCount cloud file(s) and unlinked Google account.'),
+            backgroundColor: CyberColors.electricMint.withValues(alpha: 0.9),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Cloud deletion failed: $e'), backgroundColor: CyberColors.crimsonAlert),
+        );
+      }
+    }
   }
 
   Widget _buildSettingTile({
