@@ -927,12 +927,18 @@ async function handleRequestMobilePushApproval() {
           title: 'Connected & Unlocked!',
           subtitle: 'Welcome to your secure vault.'
         });
+      } else if (pollRes.status === 'APPROVED' && !pollRes.success) {
+        cancelApprovalPolling();
+        showError(pollRes.message || pollRes.error || 'Approved on phone, but vault decryption failed.');
       } else if (pollRes.status === 'DENIED') {
         cancelApprovalPolling();
         showError('Access request was denied on your mobile phone.');
       } else if (pollRes.status === 'EXPIRED') {
         cancelApprovalPolling();
         showError('Access request expired on your mobile phone.');
+      } else if (pollRes.status === 'ERROR') {
+        cancelApprovalPolling();
+        showError(pollRes.error || 'Failed to sync with Google Drive.');
       }
     }, 800);
 
@@ -1186,7 +1192,7 @@ async function startDirectQrPairing(force = false) {
 
     const requestId = startRes.requestId;
     currentDirectQrRequestId = requestId;
-    qrSessionExpiresAt = Date.now() + 30000; // Strictly 30 seconds
+    qrSessionExpiresAt = Date.now() + 90000; // 90 seconds for scan + password entry
     isQrExpired = false;
     directQrState = 'ACTIVE';
 
@@ -1243,11 +1249,17 @@ async function startDirectQrPairing(force = false) {
           title: 'Connected & Unlocked!',
           subtitle: 'Vault is active for 30 minutes.'
         });
+      } else if (pollRes.status === 'APPROVED' && !pollRes.success) {
+        stopDirectQrPairing(true);
+        showError(pollRes.message || pollRes.error || 'QR verified on phone, but vault decryption failed.');
       } else if (pollRes.status === 'DENIED') {
         stopDirectQrPairing(true);
         showError('Pairing request was denied on mobile phone.');
       } else if (pollRes.status === 'EXPIRED') {
         markQrCodeExpired();
+      } else if (pollRes.status === 'ERROR') {
+        stopDirectQrPairing(true);
+        showError(pollRes.error || 'Failed to sync with Google Drive.');
       }
     }, 800);
 

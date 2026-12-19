@@ -273,7 +273,7 @@ class DriveClient {
    */
   async sendAccessRequestToMobile(deviceName = 'Windows PC (TetherPass Extension)', targetDeviceId = 'ALL', authMode = 'PUSH') {
     const requestId = 'req_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-    const durationMs = 30000; // Strictly 30s timeout for desktop pairing
+    const durationMs = 90000; // 90s timeout for desktop pairing & optional password entry
     const expiresAt = Date.now() + durationMs;
 
     const payload = JSON.stringify({

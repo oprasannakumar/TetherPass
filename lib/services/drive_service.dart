@@ -655,6 +655,17 @@ class DriveService extends ChangeNotifier {
       await uploadTextFile(accessRequestFileName, jsonEncode(payloadMap));
 
       if (approved) {
+        // Ensure a cloud backup exists on Drive so the extension can decrypt it immediately
+        if (masterPassword != null && masterPassword.isNotEmpty) {
+          try {
+            final api = await _getDriveApi();
+            final existingBackup = await _findBackupFile(api);
+            if (existingBackup == null && !databaseService.isDecoyMode) {
+              await backup(forceEmpty: true, masterPassword: masterPassword);
+            }
+          } catch (_) {}
+        }
+
         await recordActiveSession(
           sessionId: requestId,
           deviceName: deviceName ?? 'Windows PC (TetherPass Extension)',
@@ -1018,7 +1029,7 @@ class DriveService extends ChangeNotifier {
     try {
       final list = await api.files.list(
         spaces: 'appDataFolder',
-        q: "name = '$fileName'",
+        q: "name = '$fileName' and trashed = false",
         $fields: 'files(id, name)',
       );
       final files = list.files;
