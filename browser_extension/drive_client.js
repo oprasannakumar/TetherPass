@@ -35,7 +35,6 @@ class DriveClient {
       const redirectUri = chrome.identity.getRedirectURL();
       const scopes = [
         'https://www.googleapis.com/auth/drive.appdata',
-        'https://www.googleapis.com/auth/drive.file',
         'https://www.googleapis.com/auth/userinfo.email',
         'https://www.googleapis.com/auth/userinfo.profile'
       ].join(' ');
@@ -147,7 +146,7 @@ class DriveClient {
       return { id: this._fileIdCache.get(filename), name: filename };
     }
     const query = encodeURIComponent(`name = '${filename}' and trashed = false`);
-    const url = `https://www.googleapis.com/drive/v3/files?q=${query}&spaces=drive,appDataFolder&fields=files(id,name,modifiedTime)`;
+    const url = `https://www.googleapis.com/drive/v3/files?q=${query}&spaces=appDataFolder&fields=files(id,name,modifiedTime)`;
 
     const res = await this.fetchWithAuth(url, {
       cache: 'no-store',

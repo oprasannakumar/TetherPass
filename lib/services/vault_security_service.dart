@@ -18,7 +18,7 @@ class VaultSecurityService {
   static const _keyRecoveryHash = 'vault_recovery_hash';
   static const _keyRecoverySalt = 'vault_recovery_salt';
   static const _keyRecoveryEncrypted = 'vault_recovery_encrypted';
-  static const _keyMasterPasswordEncrypted = 'vault_master_password_encrypted';
+  static const _keyLegacyMasterPasswordEncrypted = 'vault_master_password_encrypted';
   static const _keyBiometricEnabled = 'vault_biometric_enabled';
   static const _keyHasSeenTour = 'vault_has_seen_tour';
   static const _keyDuressEnabled = 'vault_duress_enabled';
@@ -35,8 +35,30 @@ class VaultSecurityService {
   );
 
   final CryptoService cryptoService;
+  String? _sessionMasterPassword;
 
   VaultSecurityService({required this.cryptoService});
+
+  /// Validates Master Password length and complexity (entropy).
+  /// Returns null if valid, or a user-facing error message.
+  static String? validatePasswordStrength(String password) {
+    if (password.length < 12) {
+      return 'Passkey must be at least 12 characters.';
+    }
+    int classes = 0;
+    if (RegExp(r'[a-z]').hasMatch(password)) classes++;
+    if (RegExp(r'[A-Z]').hasMatch(password)) classes++;
+    if (RegExp(r'[0-9]').hasMatch(password)) classes++;
+    if (RegExp(r'[^a-zA-Z0-9]').hasMatch(password)) classes++;
+    if (classes < 3) {
+      return 'Include at least 3 of: uppercase, lowercase, numbers, symbols.';
+    }
+    final lower = password.toLowerCase();
+    if (lower.contains('password') || lower.contains('123456') || lower.contains('qwerty')) {
+      return 'Passkey contains a common weak pattern.';
+    }
+    return null;
+  }
 
   /// Check if the vault has completed onboarding
   Future<bool> isOnboarded() async {
@@ -66,14 +88,14 @@ class VaultSecurityService {
     final passwordHash = await _derivePbkdf2Hash(masterPassword, salt);
     final recoveryHash = await _derivePbkdf2Hash(recoveryKey.trim().toUpperCase(), recSalt);
     final recoveryEncrypted = cryptoService.encrypt(recoveryKey);
-    final masterEncrypted = cryptoService.encrypt(masterPassword);
+    _sessionMasterPassword = masterPassword;
 
     await _storage.write(key: _keyPasswordSalt, value: salt);
     await _storage.write(key: _keyPasswordHash, value: passwordHash);
     await _storage.write(key: _keyRecoverySalt, value: recSalt);
     await _storage.write(key: _keyRecoveryHash, value: recoveryHash);
     await _storage.write(key: _keyRecoveryEncrypted, value: recoveryEncrypted);
-    await _storage.write(key: _keyMasterPasswordEncrypted, value: masterEncrypted);
+    await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
     await _storage.write(key: _keyBiometricEnabled, value: biometricEnabled ? 'true' : 'false');
     await _storage.write(key: _keyIsOnboarded, value: 'true');
 
@@ -103,7 +125,8 @@ class VaultSecurityService {
 
     if (matches) {
       await resetFailedAuthAttempts();
-      await _storage.write(key: _keyMasterPasswordEncrypted, value: cryptoService.encrypt(password));
+      _sessionMasterPassword = password;
+      await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
     }
     return matches;
   }
@@ -136,28 +159,27 @@ class VaultSecurityService {
   Future<void> resetMasterPassword(String newPassword) async {
     final salt = _generateRandomSalt(16);
     final passwordHash = await _derivePbkdf2Hash(newPassword, salt);
-    final masterEncrypted = cryptoService.encrypt(newPassword);
+    _sessionMasterPassword = newPassword;
     await _storage.write(key: _keyPasswordSalt, value: salt);
     await _storage.write(key: _keyPasswordHash, value: passwordHash);
-    await _storage.write(key: _keyMasterPasswordEncrypted, value: masterEncrypted);
+    await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
     await resetFailedAuthAttempts();
   }
 
-  /// Retrieve decrypted Master Password for offline backup export & import encryption
+  /// Retrieve Master Password strictly from volatile RAM for active session use.
   Future<String?> getMasterPassword() async {
-    final enc = await _storage.read(key: _keyMasterPasswordEncrypted);
-    if (enc == null) return null;
-    try {
-      return cryptoService.decrypt(enc);
-    } catch (_) {
-      return null;
-    }
+    return _sessionMasterPassword;
   }
 
-  /// Manually save encrypted master password
+  /// Store Master Password strictly in volatile RAM for the current unlocked session.
   Future<void> saveMasterPassword(String masterPassword) async {
-    final masterEncrypted = cryptoService.encrypt(masterPassword);
-    await _storage.write(key: _keyMasterPasswordEncrypted, value: masterEncrypted);
+    _sessionMasterPassword = masterPassword;
+    await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
+  }
+
+  /// Wipe volatile session Master Password (called on lock).
+  void clearSessionMasterPassword() {
+    _sessionMasterPassword = null;
   }
 
   /// Retrieve decrypted Recovery Key for viewing in Settings
@@ -274,6 +296,7 @@ class VaultSecurityService {
 
   /// Wipes all sensitive security metadata from secure keystore
   Future<void> wipeAllData() async {
+    _sessionMasterPassword = null;
     await _storage.deleteAll();
   }
 

@@ -27,8 +27,7 @@
       "js": ["content.js"],
       "css": ["content.css"],
       "run_at": "document_idle",
-      "all_frames": true,
-      "match_about_blank": true
+      "all_frames": true
     }
   ],
   "permissions": [
@@ -40,7 +39,6 @@
     "client_id": "455353267035-ikc7gak770ubpgvdru3p1lo3j88i0f1s.apps.googleusercontent.com",
     "scopes": [
       "https://www.googleapis.com/auth/drive.appdata",
-      "https://www.googleapis.com/auth/drive.file",
       "https://www.googleapis.com/auth/userinfo.email",
       "https://www.googleapis.com/auth/userinfo.profile"
     ]

@@ -399,8 +399,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     setDialogState(() => err = 'Current password is incorrect.');
                     return;
                   }
-                  if (newP.length < 12) {
-                    setDialogState(() => err = 'New password must be at least 12 characters.');
+                  final strengthErr = VaultSecurityService.validatePasswordStrength(newP);
+                  if (strengthErr != null) {
+                    setDialogState(() => err = strengthErr);
                     return;
                   }
                   if (newP != confP) {

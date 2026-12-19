@@ -404,8 +404,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               final pwd = _passwordController.text.trim();
               final conf = _confirmController.text.trim();
 
-              if (pwd.length < 12) {
-                setState(() => _step2Error = 'Passkey must be at least 12 characters.');
+              final strengthErr = VaultSecurityService.validatePasswordStrength(pwd);
+              if (strengthErr != null) {
+                setState(() => _step2Error = strengthErr);
                 return;
               }
               if (pwd != conf) {

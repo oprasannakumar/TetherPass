@@ -734,7 +734,7 @@
         data.cards.forEach(card => {
           const itemRow = document.createElement('div');
           itemRow.className = 'cv-item-row';
-          const last4 = card.cardNumber.slice(-4) || '••••';
+          const last4 = escapeHtml(card.cardNumber.slice(-4) || '••••');
           itemRow.innerHTML = `
             <div class="cv-item-icon">💳</div>
             <div class="cv-item-info">
@@ -768,7 +768,7 @@
               itemRow.innerHTML = `
                 <div class="cv-item-icon">🏦</div>
                 <div class="cv-item-info">
-                  <div class="cv-item-title">${escapeHtml(bank.bankName)} ${acc.accountNumber ? '• ' + acc.accountNumber.slice(-4) : ''}</div>
+                  <div class="cv-item-title">${escapeHtml(bank.bankName)} ${acc.accountNumber ? '• ' + escapeHtml(acc.accountNumber.slice(-4)) : ''}</div>
                   <div class="cv-item-sub">A/C: ${escapeHtml(acc.accountNumber)} ${acc.ifscCode ? '| IFSC: ' + escapeHtml(acc.ifscCode) : ''}</div>
                 </div>
               `;
@@ -826,7 +826,7 @@
           if (fieldType === 'TOTP' && !pwd.totpCode) return;
           const itemRow = document.createElement('div');
           itemRow.className = 'cv-item-row';
-          const totpBadge = pwd.totpCode ? `<span class="cv-totp-badge">⚡ ${escapeHtml(pwd.totpCode)} (${pwd.totpSeconds}s)</span>` : '';
+          const totpBadge = pwd.totpCode ? `<span class="cv-totp-badge">⚡ ${escapeHtml(pwd.totpCode)} (${escapeHtml(String(pwd.totpSeconds))}s)</span>` : '';
           itemRow.innerHTML = `
             <div class="cv-item-icon">${fieldType === 'TOTP' ? '🔐' : '🌐'}</div>
             <div class="cv-item-info">
