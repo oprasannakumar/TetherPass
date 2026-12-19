@@ -846,7 +846,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                   }
 
                   final recKey = await sec.getRecoveryKey();
-                  final encryptedPayload = SecureBackupExportService.exportVaultWithPassword(
+                  final encryptedPayload = await SecureBackupExportService.exportVaultWithPasswordAsync(
                     items: items,
                     userPassword: pwd,
                     recoveryKey: recKey,
@@ -899,7 +899,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                   }
 
                   final recKey = await sec.getRecoveryKey();
-                  final encryptedPayload = SecureBackupExportService.exportVaultWithPassword(
+                  final encryptedPayload = await SecureBackupExportService.exportVaultWithPasswordAsync(
                     items: items,
                     userPassword: pwd,
                     recoveryKey: recKey,
@@ -1044,9 +1044,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           );
 
           if (confirmed == true && mounted) {
-            for (final item in items) {
-              await db.insertItem(item);
-            }
+            await db.insertItemsBatch(items);
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -1147,9 +1145,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                         backupPayload: fileContent,
                         userPassword: pwd,
                       );
-                      for (final item in items) {
-                        await db.insertItem(item);
-                      }
+                      await db.insertItemsBatch(items);
                       restoredCount = items.length;
                     } else {
                       restoredCount = await db.importEncryptedBackup(fileContent, masterPassword: pwd);

@@ -185,7 +185,7 @@ class DriveService extends ChangeNotifier {
     if (masterPwd == null || masterPwd.isEmpty) {
       throw const MasterPasswordRequiredException('');
     }
-    final encryptedData = SecureBackupExportService.exportVaultWithPassword(
+    final encryptedData = await SecureBackupExportService.exportVaultWithPasswordAsync(
       items: items,
       userPassword: masterPwd,
       recoveryKey: recoveryKey,
@@ -279,12 +279,8 @@ class DriveService extends ChangeNotifier {
           backupPayload: encryptedPayload,
           userPassword: pwd,
         );
-        int count = 0;
-        for (final item in items) {
-          await databaseService.insertItem(item);
-          count++;
-        }
-        return count;
+        await databaseService.insertItemsBatch(items);
+        return items.length;
       } catch (e) {
         // If decryption failed, prompt user to enter their password
         throw MasterPasswordRequiredException(encryptedPayload);

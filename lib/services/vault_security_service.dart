@@ -1,11 +1,10 @@
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:pointycastle/export.dart' as pc;
 import 'crypto_service.dart';
+import 'native_crypto_service.dart';
 
 /// Security service for Master Password, Biometrics, Duress PIN, and Recovery Key.
 ///
@@ -379,12 +378,13 @@ class VaultSecurityService {
     int iterations = _pbkdf2Iterations,
     String prefix = _pbkdf2Prefix,
   ]) async {
-    return Isolate.run(() {
-      final derivator = pc.PBKDF2KeyDerivator(pc.HMac(pc.SHA256Digest(), 64))
-        ..init(pc.Pbkdf2Parameters(Uint8List.fromList(utf8.encode(salt)), iterations, 32));
-      final derived = derivator.process(Uint8List.fromList(utf8.encode(input)));
-      return '$prefix${base64Encode(derived)}';
-    });
+    final derived = await NativeCryptoService.derivePbkdf2(
+      password: input,
+      salt: Uint8List.fromList(utf8.encode(salt)),
+      iterations: iterations,
+      keyLengthBytes: 32,
+    );
+    return '$prefix${base64Encode(derived)}';
   }
 
   bool _constantTimeEquals(String a, String b) {

@@ -10,9 +10,14 @@ import android.view.autofill.AutofillManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 class MainActivity: FlutterFragmentActivity() {
     private val CHANNEL = "com.oprasannakumar.tetherpass/autofill_bridge"
+    private val CRYPTO_CHANNEL = "com.oprasannakumar.tetherpass/crypto"
+    private val cryptoExecutor = Executors.newCachedThreadPool()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +82,35 @@ class MainActivity: FlutterFragmentActivity() {
                         }
                     } else {
                         result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CRYPTO_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "derivePbkdf2" -> {
+                    val password = call.argument<String>("password")
+                    val salt = call.argument<ByteArray>("salt")
+                    val iterations = call.argument<Int>("iterations")
+                    val keyLengthBits = call.argument<Int>("keyLengthBits") ?: 256
+
+                    if (password == null || salt == null || iterations == null || iterations <= 0) {
+                        result.error("INVALID_ARGS", "Missing or invalid PBKDF2 parameters", null)
+                        return@setMethodCallHandler
+                    }
+
+                    cryptoExecutor.execute {
+                        try {
+                            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                            val spec = PBEKeySpec(password.toCharArray(), salt, iterations, keyLengthBits)
+                            val keyBytes = factory.generateSecret(spec).encoded
+                            spec.clearPassword()
+                            runOnUiThread { result.success(keyBytes) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("PBKDF2_ERROR", e.message, null) }
+                        }
                     }
                 }
                 else -> result.notImplemented()

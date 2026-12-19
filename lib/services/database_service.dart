@@ -214,6 +214,31 @@ class DatabaseService {
     );
   }
 
+  /// Encrypts and inserts [items] in a single SQLite transaction/batch
+  /// for fast backup restores.
+  Future<void> insertItemsBatch(List<VaultItem> items) async {
+    if (items.isEmpty) return;
+    if (isDecoyMode) {
+      for (final item in items) {
+        _decoyItems.removeWhere((i) => i.id == item.id);
+        _decoyItems.add(item);
+      }
+      return;
+    }
+    final encryptedMaps = items.map(_encryptItemMap).toList();
+    await _database.transaction((txn) async {
+      final batch = txn.batch();
+      for (final map in encryptedMaps) {
+        batch.insert(
+          _tableName,
+          map,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   Future<void> updateItem(VaultItem item) async {
     if (isDecoyMode) {
       final idx = _decoyItems.indexWhere((i) => i.id == item.id);
@@ -341,16 +366,12 @@ class DatabaseService {
       if (masterPassword == null || masterPassword.isEmpty) {
         throw MasterPasswordRequiredException(trimmed);
       }
-      final items = SecureBackupExportService.importVaultWithPassword(
+      final items = await SecureBackupExportService.importVaultWithPasswordAsync(
         backupPayload: trimmed,
         userPassword: masterPassword,
       );
-      int count = 0;
-      for (final item in items) {
-        await insertItem(item);
-        count++;
-      }
-      return count;
+      await insertItemsBatch(items);
+      return items.length;
     }
 
     // 2. Legacy device-hardware-encrypted payload
@@ -359,15 +380,14 @@ class DatabaseService {
       final data = json.decode(jsonStr) as Map<String, dynamic>;
       final itemsList = data['items'] as List<dynamic>? ?? [];
 
-      int count = 0;
+      final parsedItems = <VaultItem>[];
       for (final raw in itemsList) {
         if (raw is Map<String, dynamic>) {
-          final item = VaultItem.fromMap(raw);
-          await insertItem(item);
-          count++;
+          parsedItems.add(VaultItem.fromMap(raw));
         }
       }
-      return count;
+      await insertItemsBatch(parsedItems);
+      return parsedItems.length;
     } on ArgumentError catch (e) {
       if (e.message.toString().toLowerCase().contains('pad block') ||
           e.toString().toLowerCase().contains('pad block')) {

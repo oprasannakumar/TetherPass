@@ -774,9 +774,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             backupPayload: payload,
                             userPassword: pwd,
                           );
-                          for (final item in items) {
-                            await db.insertItem(item);
-                          }
+                          await db.insertItemsBatch(items);
                     count = items.length;
                   } else {
                     count = await db.importEncryptedBackup(payload, masterPassword: pwd);
@@ -1021,9 +1019,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             userPassword: pwd,
                           );
 
-                          for (final item in items) {
-                            await db.insertItem(item);
-                          }
+                          await db.insertItemsBatch(items);
 
                     if (isUsingRecoveryKey) {
                       if (mounted) {

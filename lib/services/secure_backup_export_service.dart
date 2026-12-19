@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:pointycastle/export.dart' as pc;
 import '../models/vault_item.dart';
+import 'native_crypto_service.dart';
 
 class MasterPasswordRequiredException implements Exception {
   final String payload;
@@ -87,11 +88,177 @@ class SecureBackupExportService {
     return jsonEncode(payloadMap);
   }
 
-  /// Non-blocking version of [importVaultWithPassword] that runs PBKDF2 in a background isolate.
+  /// Non-blocking, native-accelerated version of [exportVaultWithPassword].
+  /// Uses hardware/BoringSSL PBKDF2-HMAC-SHA256 on Android and derives the
+  /// password and recovery-key wrappers in parallel.
+  static Future<String> exportVaultWithPasswordAsync({
+    required List<VaultItem> items,
+    required String userPassword,
+    String? recoveryKey,
+  }) async {
+    if (userPassword.length < 12) {
+      throw ArgumentError('Password must be at least 12 characters long.');
+    }
+
+    final rawJson = jsonEncode({
+      'version': 3,
+      'exported_at': DateTime.now().toIso8601String(),
+      'item_count': items.length,
+      'items': items.map((e) => e.toMap()).toList(),
+    });
+
+    final dataKeyBytes = enc.SecureRandom(32).bytes;
+    final dataIv = enc.SecureRandom(12).bytes;
+    final dataEncrypter =
+        enc.Encrypter(enc.AES(enc.Key(dataKeyBytes), mode: enc.AESMode.gcm));
+    final encryptedData = dataEncrypter.encrypt(rawJson, iv: enc.IV(dataIv));
+
+    final pwdSalt = enc.SecureRandom(16).bytes;
+    final pwdIv = enc.SecureRandom(12).bytes;
+
+    final cleanRecovery =
+        recoveryKey?.replaceAll(RegExp(r'[\s\-]'), '').toUpperCase();
+    final hasRecovery = cleanRecovery != null && cleanRecovery.length >= 8;
+    final recSalt = hasRecovery ? enc.SecureRandom(16).bytes : null;
+    final recIv = hasRecovery ? enc.SecureRandom(12).bytes : null;
+
+    final derivations = <Future<Uint8List>>[
+      NativeCryptoService.derivePbkdf2(
+        password: userPassword,
+        salt: pwdSalt,
+        iterations: _pbkdf2Iterations,
+      ),
+      if (hasRecovery && recSalt != null)
+        NativeCryptoService.derivePbkdf2(
+          password: cleanRecovery,
+          salt: recSalt,
+          iterations: _pbkdf2Iterations,
+        ),
+    ];
+
+    final derivedKeys = await Future.wait(derivations);
+    final derivedPwdKey = derivedKeys[0];
+    final pwdEncrypter =
+        enc.Encrypter(enc.AES(enc.Key(derivedPwdKey), mode: enc.AESMode.gcm));
+    final wrappedKeyPwd =
+        pwdEncrypter.encryptBytes(dataKeyBytes, iv: enc.IV(pwdIv));
+
+    final payloadMap = <String, dynamic>{
+      'header': _magicHeaderV3,
+      'version': 3,
+      'kdf': 'PBKDF2-HMAC-SHA256',
+      'iterations': _pbkdf2Iterations,
+      'salt_pwd': base64Encode(pwdSalt),
+      'iv_pwd': base64Encode(pwdIv),
+      'wrapped_key_pwd': wrappedKeyPwd.base64,
+      'iv_data': base64Encode(dataIv),
+      'data': encryptedData.base64,
+    };
+
+    if (hasRecovery && recSalt != null && recIv != null) {
+      final derivedRecKey = derivedKeys[1];
+      final recEncrypter =
+          enc.Encrypter(enc.AES(enc.Key(derivedRecKey), mode: enc.AESMode.gcm));
+      final wrappedKeyRec =
+          recEncrypter.encryptBytes(dataKeyBytes, iv: enc.IV(recIv));
+
+      payloadMap['salt_rec'] = base64Encode(recSalt);
+      payloadMap['iv_rec'] = base64Encode(recIv);
+      payloadMap['wrapped_key_rec'] = wrappedKeyRec.base64;
+    }
+
+    return jsonEncode(payloadMap);
+  }
+
+  /// Non-blocking, native-accelerated version of [importVaultWithPassword].
   static Future<List<VaultItem>> importVaultWithPasswordAsync({
     required String backupPayload,
     required String userPassword,
-  }) {
+  }) async {
+    if (userPassword.isEmpty) {
+      throw const FormatException('Master Password or Recovery Key required.');
+    }
+
+    try {
+      final trimmed = backupPayload.trim();
+      final Map<String, dynamic> payloadMap = jsonDecode(trimmed);
+      final header = payloadMap['header'] as String?;
+
+      if (header == _magicHeaderV3 || payloadMap['version'] == 3) {
+        final int iterations =
+            (payloadMap['iterations'] as int?) ?? _pbkdf2Iterations;
+        Uint8List? dataKeyBytes;
+
+        if (payloadMap.containsKey('wrapped_key_pwd')) {
+          try {
+            final pwdSalt = base64Decode(payloadMap['salt_pwd'] as String);
+            final pwdIv = base64Decode(payloadMap['iv_pwd'] as String);
+            final wrappedBase64 = payloadMap['wrapped_key_pwd'] as String;
+
+            final derivedPwdKey = await NativeCryptoService.derivePbkdf2(
+              password: userPassword,
+              salt: pwdSalt,
+              iterations: iterations,
+            );
+            final pwdEncrypter = enc.Encrypter(
+                enc.AES(enc.Key(derivedPwdKey), mode: enc.AESMode.gcm));
+            final unwrapped = pwdEncrypter.decryptBytes(
+              enc.Encrypted.fromBase64(wrappedBase64),
+              iv: enc.IV(pwdIv),
+            );
+            if (unwrapped.length == 32) {
+              dataKeyBytes = Uint8List.fromList(unwrapped);
+            }
+          } catch (_) {}
+        }
+
+        if (dataKeyBytes == null && payloadMap.containsKey('wrapped_key_rec')) {
+          try {
+            final cleanKey =
+                userPassword.replaceAll(RegExp(r'[\s\-]'), '').toUpperCase();
+            final recSalt = base64Decode(payloadMap['salt_rec'] as String);
+            final recIv = base64Decode(payloadMap['iv_rec'] as String);
+            final wrappedRecBase64 = payloadMap['wrapped_key_rec'] as String;
+
+            final derivedRecKey = await NativeCryptoService.derivePbkdf2(
+              password: cleanKey,
+              salt: recSalt,
+              iterations: iterations,
+            );
+            final recEncrypter = enc.Encrypter(
+                enc.AES(enc.Key(derivedRecKey), mode: enc.AESMode.gcm));
+            final unwrapped = recEncrypter.decryptBytes(
+              enc.Encrypted.fromBase64(wrappedRecBase64),
+              iv: enc.IV(recIv),
+            );
+            if (unwrapped.length == 32) {
+              dataKeyBytes = Uint8List.fromList(unwrapped);
+            }
+          } catch (_) {}
+        }
+
+        if (dataKeyBytes == null) {
+          throw const FormatException(
+              'Incorrect Master Password or Recovery Key. Please check your credentials and try again.');
+        }
+
+        final dataIv = base64Decode(payloadMap['iv_data'] as String);
+        final encryptedDataBase64 = payloadMap['data'] as String;
+        final dataEncrypter = enc.Encrypter(
+            enc.AES(enc.Key(dataKeyBytes), mode: enc.AESMode.gcm));
+        final decryptedJson =
+            dataEncrypter.decrypt64(encryptedDataBase64, iv: enc.IV(dataIv));
+        final Map<String, dynamic> data = jsonDecode(decryptedJson);
+
+        final List itemsRaw = data['items'] as List;
+        return itemsRaw
+            .map((e) => VaultItem.fromMap(e as Map<String, dynamic>))
+            .toList();
+      }
+    } catch (e) {
+      if (e is FormatException) rethrow;
+    }
+
     return Isolate.run(() => importVaultWithPassword(
           backupPayload: backupPayload,
           userPassword: userPassword,
@@ -263,9 +430,7 @@ class SecureBackupExportService {
   }
 
   static Uint8List _deriveKeyPbkdf2(String password, Uint8List salt, int iterations) {
-    final derivator = pc.PBKDF2KeyDerivator(pc.HMac(pc.SHA256Digest(), 64))
-      ..init(pc.Pbkdf2Parameters(salt, iterations, 32));
-    return derivator.process(Uint8List.fromList(utf8.encode(password)));
+    return NativeCryptoService.derivePbkdf2PureDart(password, salt, iterations);
   }
 
   /// Legacy V1/V2 key derivation kept solely for backward-compatible backup imports.
