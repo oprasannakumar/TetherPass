@@ -43,6 +43,9 @@ app.*.map.json
 *.aab
 /android/.gradle/
 /android/local.properties
+/android/key.properties
+*.jks
+*.keystore
 
 # Browser extension keys & temp
 browser_extension/extension_key.json

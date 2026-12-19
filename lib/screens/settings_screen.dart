@@ -1626,6 +1626,14 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               onTap: _deleteCloudAndAccountData,
             ),
 
+            _buildSettingTile(
+              icon: Icons.phonelink_erase_rounded,
+              title: 'Wipe Local Vault',
+              subtitle: 'Permanently erase all local cards, passwords & keys from this phone',
+              iconColor: CyberColors.crimsonAlert,
+              onTap: _wipeLocalVault,
+            ),
+
             const SizedBox(height: 30),
           ],
         ),
@@ -1750,6 +1758,56 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           SnackBar(content: Text('Cloud deletion failed: $e'), backgroundColor: CyberColors.crimsonAlert),
         );
       }
+    }
+  }
+
+  Future<void> _wipeLocalVault() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: CyberColors.cardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: CyberColors.crimsonAlert.withValues(alpha: 0.6)),
+        ),
+        title: Text(
+          'WIPE LOCAL VAULT?',
+          style: CyberTypography.hudTitle(color: CyberColors.crimsonAlert, fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'This permanently erases ALL local cards, bank accounts, passwords, TOTP secrets, and security keys from this phone.\n\nThis action cannot be undone unless you have an exported or cloud backup.',
+          style: CyberTypography.body(color: CyberColors.textMuted, fontSize: 12.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('CANCEL', style: CyberTypography.mono(color: CyberColors.textDim, fontSize: 12)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: CyberColors.crimsonAlert, foregroundColor: Colors.white),
+            child: Text('WIPE LOCAL DATA', style: CyberTypography.mono(fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !mounted) return;
+
+    final authed = await BiometricAuthHelper.authenticate(
+      context,
+      reason: 'Confirm authorization to permanently wipe all local TetherPass vault data',
+      title: 'Wipe Local Vault',
+    );
+    if (!authed || !mounted) return;
+
+    final db = context.read<DatabaseService>();
+    final sec = context.read<VaultSecurityService>();
+    await db.clearAllData();
+    await sec.wipeAllData();
+    await AutofillBridgeService.syncVaultState(isUnlocked: false);
+    if (mounted) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/onboarding', (route) => false);
     }
   }
 

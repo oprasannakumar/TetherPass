@@ -17,8 +17,11 @@ All vault entries you create—including payment card numbers, CVVs, expiration 
 ## 2. Google Sign-In & Google Drive App Data (`drive.appdata`)
 If you optionally sign in with Google for cloud backup or browser extension tethering:
 - **Identity Data:** Your Google account email, display name, and profile photo are read strictly to display your linked account in the App and extension.
-- **Cloud Storage:** Encrypted vault backups (`V3`, encrypted with **PBKDF2-HMAC-SHA256 600,000 iterations + AES-256-GCM**) and device-pairing/approval files are stored exclusively inside your own Google Drive's hidden `appDataFolder` (`https://www.googleapis.com/auth/drive.appdata`).
+- **Cloud Storage:** Encrypted vault backups (`V3`, encrypted with **PBKDF2-HMAC-SHA256 600,000 iterations + AES-256-GCM**) containing your stored credentials (usernames, passwords, website URLs, 2FA TOTP secrets, payment cards, and bank details) and device-pairing/approval files are stored exclusively inside your own Google Drive's hidden `appDataFolder` (`https://www.googleapis.com/auth/drive.appdata`).
 - TetherPass never accesses your other Google Drive files and never sends your data to third-party servers.
+
+## 2.1 Optional Breach Check (HaveIBeenPwned k-Anonymity)
+When you run a password breach check, only the **first 5 characters of the SHA-1 hash** of the password are transmitted over HTTPS to `api.pwnedpasswords.com/range/` using k-Anonymity. Your plaintext password and full hash never leave your device.
 
 ## 3. Sensitive Device Permissions
 - **Camera (`CAMERA`):** Used strictly on-demand when you initiate a card OCR scan (processed locally on-device via Google ML Kit) or scan a QR code (2FA TOTP setup or desktop extension pairing). No images or video are saved or uploaded.

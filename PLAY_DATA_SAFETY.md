@@ -17,7 +17,9 @@ TetherPass does **not** operate developer servers, ads, or analytics. When Googl
 | Data Category | Data Type | Collected / Shared | Purpose | Encrypted in Transit | User Deletion |
 |---|---|---|---|---|---|
 | **Personal info** | Name, Email address | Collected (on Google Sign-In) | App functionality (display linked Google account for Drive Sync) | Yes | Yes (**Settings → Delete Cloud & Account Data**) |
-| **Financial info** | Credit/debit card numbers, bank account numbers | Stored locally & optionally in user's own encrypted Google Drive `appDataFolder` | App functionality (password/card vault & autofill) | Yes | Yes (local wipe + cloud delete) |
+| **Financial info** | Credit/debit card numbers, CVVs, expiry dates, bank account numbers, IFSC codes | Stored locally & optionally in user's own encrypted Google Drive `appDataFolder` | App functionality (password/card vault & autofill) | Yes | Yes (local wipe + cloud delete) |
+| **User credentials & secrets** | Stored website usernames, passwords, URLs, 2FA TOTP secrets | Stored locally & optionally in user's own encrypted Google Drive `appDataFolder` | App functionality (credential manager, TOTP & autofill) | Yes | Yes (**Wipe Local Vault** + **Delete Cloud & Account Data**) |
+| **Password breach check (k-Anonymity)** | 5-character SHA-1 hash prefix (not plaintext password) | Transmitted ephemerally to `api.pwnedpasswords.com` when user runs Breach Watch | App functionality (optional breach check) | Yes | N/A (not stored by third party) |
 | **App info & performance / Device IDs** | App-generated device ID (`DeviceIdentityService`) | Stored in user's `appDataFolder` (`tetherpass_devices.json`) | App functionality (multi-device extension sync & remote wipe) | Yes | Yes (**Settings → Delete Cloud & Account Data**) |
 | **Photos / Videos** | Camera frames (ephemeral, on-device only) | **Not collected / Not transmitted** | On-device OCR & QR scanning | N/A | N/A |
 
@@ -34,8 +36,15 @@ TetherPass does **not** operate developer servers, ads, or analytics. When Googl
 ---
 
 ## 4. Release Signing & `targetSdk` Checklist (Before Play Upload)
-1. Configure a production upload keystore (`android/key.properties` + `signingConfigs.release` in `android/app/build.gradle.kts` — never commit `.jks` or `key.properties` to git).
-2. Verify `targetSdk` in `android/app/build.gradle.kts` meets Google Play's current annual target API level requirement.
+1. `android/app/build.gradle.kts` explicitly pins `compileSdk = 36`, `minSdk = 24`, and `targetSdk = 35`.
+2. Create an upload keystore and `android/key.properties` (excluded from git via `.gitignore`):
+   ```properties
+   storePassword=YOUR_STORE_PASSWORD
+   keyPassword=YOUR_KEY_PASSWORD
+   keyAlias=upload
+   storeFile=upload-keystore.jks
+   ```
+   `build.gradle.kts` automatically signs `release` builds with `signingConfigs.release` whenever `android/key.properties` is present.
 3. Build an Android App Bundle for Play Console:
    ```bash
    flutter build appbundle --release
