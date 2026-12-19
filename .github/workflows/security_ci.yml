@@ -17,7 +17,7 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test || true
+      - run: flutter test
 
   extension-check:
     name: Browser Extension Syntax & Manifest Check

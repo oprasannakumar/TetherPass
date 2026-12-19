@@ -3,7 +3,7 @@ import 'package:card_vault/models/vault_item.dart';
 import 'package:card_vault/services/secure_backup_export_service.dart';
 
 void main() {
-  test('V2 Backup can be decrypted by Password AND Recovery Key', () {
+  test('V3 Backup (PBKDF2-HMAC-SHA256 600k + AES-256-GCM) can be decrypted by Password AND Recovery Key', () {
     final sampleItems = [
       VaultItem(
         id: '1',
@@ -32,7 +32,8 @@ void main() {
       recoveryKey: recoveryKey,
     );
 
-    expect(payload.contains('TETHERPASS_SECURE_BACKUP_V2'), isTrue);
+    expect(payload.contains('TETHERPASS_SECURE_BACKUP_V3'), isTrue);
+    expect(payload.contains('PBKDF2-HMAC-SHA256'), isTrue);
     expect(payload.contains('wrapped_key_pwd'), isTrue);
     expect(payload.contains('wrapped_key_rec'), isTrue);
 
