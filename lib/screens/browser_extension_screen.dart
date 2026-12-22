@@ -241,13 +241,10 @@ class _BrowserExtensionScreenState extends State<BrowserExtensionScreen>
     final drive = context.read<DriveService>();
     final sec = context.read<VaultSecurityService>();
     var masterPwd = await sec.getMasterPassword();
-    if ((masterPwd == null || masterPwd.isEmpty) && await drive.hasExistingBackup()) {
-      masterPwd = await sec.getRecoveryKey();
-    }
     if ((masterPwd == null || masterPwd.isEmpty) && mounted) {
       final verified = await BiometricAuthHelper.promptMasterPassword(
         context,
-        reason: 'Enter Master Password to authorize desktop pairing.',
+        reason: 'Enter Master Password once to enable biometric extension pairing.',
       );
       if (verified) {
         masterPwd = await sec.getMasterPassword();

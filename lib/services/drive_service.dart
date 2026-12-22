@@ -652,20 +652,26 @@ class DriveService extends ChangeNotifier {
         payloadMap['request_sealed_key'] = requestSealedKey;
       }
 
+      // Ensure the cloud backup is up-to-date and encrypted with the current
+      // Master Password + Recovery Key BEFORE marking the request APPROVED,
+      // so the extension never downloads a stale or mismatched backup.
+      if (approved &&
+          masterPassword != null &&
+          masterPassword.isNotEmpty &&
+          !databaseService.isDecoyMode) {
+        try {
+          final api = await _getDriveApi();
+          final existingBackup = await _findBackupFile(api);
+          await backup(
+            forceEmpty: existingBackup == null,
+            masterPassword: masterPassword,
+          );
+        } catch (_) {}
+      }
+
       await uploadTextFile(accessRequestFileName, jsonEncode(payloadMap));
 
       if (approved) {
-        // Ensure a cloud backup exists on Drive so the extension can decrypt it immediately
-        if (masterPassword != null && masterPassword.isNotEmpty) {
-          try {
-            final api = await _getDriveApi();
-            final existingBackup = await _findBackupFile(api);
-            if (existingBackup == null && !databaseService.isDecoyMode) {
-              await backup(forceEmpty: true, masterPassword: masterPassword);
-            }
-          } catch (_) {}
-        }
-
         await recordActiveSession(
           sessionId: requestId,
           deviceName: deviceName ?? 'Windows PC (TetherPass Extension)',
