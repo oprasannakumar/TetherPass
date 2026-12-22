@@ -373,6 +373,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (authenticated && mounted) {
         final sec = context.read<VaultSecurityService>();
         var masterPwd = await sec.getMasterPassword();
+        if ((masterPwd == null || masterPwd.isEmpty) && await drive.hasExistingBackup()) {
+          masterPwd = await sec.getRecoveryKey();
+        }
         if ((masterPwd == null || masterPwd.isEmpty) && mounted) {
           final verified = await _promptPasswordVerification();
           if (verified) {

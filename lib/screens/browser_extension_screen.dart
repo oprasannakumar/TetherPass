@@ -241,6 +241,9 @@ class _BrowserExtensionScreenState extends State<BrowserExtensionScreen>
     final drive = context.read<DriveService>();
     final sec = context.read<VaultSecurityService>();
     var masterPwd = await sec.getMasterPassword();
+    if ((masterPwd == null || masterPwd.isEmpty) && await drive.hasExistingBackup()) {
+      masterPwd = await sec.getRecoveryKey();
+    }
     if ((masterPwd == null || masterPwd.isEmpty) && mounted) {
       final verified = await BiometricAuthHelper.promptMasterPassword(
         context,

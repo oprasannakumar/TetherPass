@@ -17,7 +17,7 @@ class VaultSecurityService {
   static const _keyRecoveryHash = 'vault_recovery_hash';
   static const _keyRecoverySalt = 'vault_recovery_salt';
   static const _keyRecoveryEncrypted = 'vault_recovery_encrypted';
-  static const _keyLegacyMasterPasswordEncrypted = 'vault_master_password_encrypted';
+  static const _keyBiometricMasterPasswordEncrypted = 'vault_master_password_encrypted';
   static const _keyBiometricEnabled = 'vault_biometric_enabled';
   static const _keyHasSeenTour = 'vault_has_seen_tour';
   static const _keyDuressEnabled = 'vault_duress_enabled';
@@ -98,7 +98,14 @@ class VaultSecurityService {
     await _storage.write(key: _keyRecoverySalt, value: recSalt);
     await _storage.write(key: _keyRecoveryHash, value: recoveryHash);
     await _storage.write(key: _keyRecoveryEncrypted, value: recoveryEncrypted);
-    await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
+    if (biometricEnabled) {
+      await _storage.write(
+        key: _keyBiometricMasterPasswordEncrypted,
+        value: cryptoService.encrypt(masterPassword),
+      );
+    } else {
+      await _storage.delete(key: _keyBiometricMasterPasswordEncrypted);
+    }
     await _storage.write(key: _keyBiometricEnabled, value: biometricEnabled ? 'true' : 'false');
     await _storage.write(key: _keyIsOnboarded, value: 'true');
 
@@ -133,7 +140,14 @@ class VaultSecurityService {
     if (matches) {
       await resetFailedAuthAttempts();
       _sessionMasterPassword = password;
-      await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
+      if (await isBiometricEnabled()) {
+        await _storage.write(
+          key: _keyBiometricMasterPasswordEncrypted,
+          value: cryptoService.encrypt(password),
+        );
+      } else {
+        await _storage.delete(key: _keyBiometricMasterPasswordEncrypted);
+      }
       if (needsUpgrade) {
         // Upgrade stored hash to 100k PBKDF2 asynchronously so unlock stays instant
         Future(() async {
@@ -188,19 +202,49 @@ class VaultSecurityService {
     _sessionMasterPassword = newPassword;
     await _storage.write(key: _keyPasswordSalt, value: salt);
     await _storage.write(key: _keyPasswordHash, value: passwordHash);
-    await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
+    if (await isBiometricEnabled()) {
+      await _storage.write(
+        key: _keyBiometricMasterPasswordEncrypted,
+        value: cryptoService.encrypt(newPassword),
+      );
+    } else {
+      await _storage.delete(key: _keyBiometricMasterPasswordEncrypted);
+    }
     await resetFailedAuthAttempts();
   }
 
-  /// Retrieve Master Password strictly from volatile RAM for active session use.
+  /// Retrieve Master Password from RAM, or decrypt from Keystore-backed storage
+  /// when Biometric Unlock is enabled.
   Future<String?> getMasterPassword() async {
-    return _sessionMasterPassword;
+    if (_sessionMasterPassword != null && _sessionMasterPassword!.isNotEmpty) {
+      return _sessionMasterPassword;
+    }
+    if (await isBiometricEnabled()) {
+      final enc = await _storage.read(key: _keyBiometricMasterPasswordEncrypted);
+      if (enc != null && enc.isNotEmpty) {
+        try {
+          _sessionMasterPassword = cryptoService.decrypt(enc);
+          return _sessionMasterPassword;
+        } catch (_) {
+          return null;
+        }
+      }
+    }
+    return null;
   }
 
-  /// Store Master Password strictly in volatile RAM for the current unlocked session.
+  /// Store Master Password in volatile RAM (and Keystore-encrypted storage if
+  /// Biometric Unlock is enabled) for the current unlocked session.
   Future<void> saveMasterPassword(String masterPassword) async {
     _sessionMasterPassword = masterPassword;
-    await _storage.delete(key: _keyLegacyMasterPasswordEncrypted);
+    if (await isBiometricEnabled()) {
+      await _storage.write(
+        key: _keyBiometricMasterPasswordEncrypted,
+        value: cryptoService.encrypt(masterPassword),
+      );
+    } else {
+      await _storage.delete(key: _keyBiometricMasterPasswordEncrypted);
+    }
   }
 
   /// Wipe volatile session Master Password (called on lock).
@@ -240,6 +284,16 @@ class VaultSecurityService {
   /// Enable or disable biometric authentication
   Future<void> setBiometricEnabled(bool enabled) async {
     await _storage.write(key: _keyBiometricEnabled, value: enabled ? 'true' : 'false');
+    if (enabled) {
+      if (_sessionMasterPassword != null && _sessionMasterPassword!.isNotEmpty) {
+        await _storage.write(
+          key: _keyBiometricMasterPasswordEncrypted,
+          value: cryptoService.encrypt(_sessionMasterPassword!),
+        );
+      }
+    } else {
+      await _storage.delete(key: _keyBiometricMasterPasswordEncrypted);
+    }
   }
 
   /// Check if the user has completed or viewed the app tour
