@@ -30,21 +30,25 @@ class TetherSyncDialog extends StatefulWidget {
     String? customTitle,
   }) async {
     final GlobalKey<_TetherSyncDialogState> dialogKey = GlobalKey<_TetherSyncDialogState>();
+    BuildContext? dialogContext;
 
     // Show non-dismissible dialog with deep obsidian barrier
     showDialog(
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.88),
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: TetherSyncDialog(
-          key: dialogKey,
-          mode: mode,
-          deviceName: deviceName,
-          customTitle: customTitle,
-        ),
-      ),
+      builder: (ctx) {
+        dialogContext = ctx;
+        return PopScope(
+          canPop: false,
+          child: TetherSyncDialog(
+            key: dialogKey,
+            mode: mode,
+            deviceName: deviceName,
+            customTitle: customTitle,
+          ),
+        );
+      },
     );
 
     try {
@@ -56,19 +60,19 @@ class TetherSyncDialog extends StatefulWidget {
       }
 
       await Future.delayed(const Duration(milliseconds: 650));
-      if (context.mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
       return result;
     } catch (e) {
       if (dialogKey.currentState != null && dialogKey.currentState!.mounted) {
         await dialogKey.currentState!.markComplete(isSuccess: false, errorMessage: e.toString());
       }
       await Future.delayed(const Duration(milliseconds: 1000));
-      if (context.mounted) {
+      return null;
+    } finally {
+      if (dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      } else if (context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
       }
-      return null;
     }
   }
 
