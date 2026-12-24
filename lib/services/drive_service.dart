@@ -1036,6 +1036,7 @@ class DriveService extends ChangeNotifier {
       final list = await api.files.list(
         spaces: 'appDataFolder',
         q: "name = '$fileName' and trashed = false",
+        orderBy: 'modifiedTime desc',
         $fields: 'files(id, name)',
       );
       final files = list.files;

@@ -33,7 +33,8 @@
   "permissions": [
     "storage",
     "activeTab",
-    "identity"
+    "identity",
+    "alarms"
   ],
   "oauth2": {
     "client_id": "455353267035-ikc7gak770ubpgvdru3p1lo3j88i0f1s.apps.googleusercontent.com",

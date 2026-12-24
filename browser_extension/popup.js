@@ -717,6 +717,15 @@ async function handleDisconnectOAuth() {
   const avatarLetter = document.getElementById('accountAvatarLetter');
   if (avatarLetter) avatarLetter.textContent = '';
 
+  const tokenBeforeClear = currentOAuthToken;
+
+  try {
+    await sendExtensionMessage({
+      action: 'LOCK_VAULT',
+      payload: { reason: 'User disconnected account.', token: tokenBeforeClear }
+    });
+  } catch (_) {}
+
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     await chrome.storage.local.remove([
       'googleAccountEmail',
@@ -726,10 +735,6 @@ async function handleDisconnectOAuth() {
       'cachedBackupPayload'
     ]);
   }
-
-  try {
-    await sendExtensionMessage({ action: 'LOCK_VAULT', payload: { reason: 'User disconnected account.' } });
-  } catch (_) {}
 
   await anim.finish({
     title: 'Account Disconnected',

@@ -141,12 +141,12 @@ class DriveClient {
     return await res.json();
   }
 
-  async findFile(filename) {
-    if (this._fileIdCache.has(filename)) {
+  async findFile(filename, useCache = true) {
+    if (useCache && this._fileIdCache.has(filename)) {
       return { id: this._fileIdCache.get(filename), name: filename };
     }
     const query = encodeURIComponent(`name = '${filename}' and trashed = false`);
-    const url = `https://www.googleapis.com/drive/v3/files?q=${query}&spaces=appDataFolder&fields=files(id,name,modifiedTime)`;
+    const url = `https://www.googleapis.com/drive/v3/files?q=${query}&spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)`;
 
     const res = await this.fetchWithAuth(url, {
       cache: 'no-store',
@@ -417,20 +417,16 @@ class DriveClient {
    */
   async isAuthorizationRevoked(authMode, sessionStartTime, sessionId) {
     const now = Date.now();
-    // Grace period: during the first 10 seconds after unlocking, NEVER falsely revoke
-    if (sessionStartTime && (now - sessionStartTime < 10000)) {
-      return false;
-    }
 
-    // Cache revocation check results for 2.5 seconds to prevent spamming Google Drive while remaining responsive
-    if (this._lastRevokeCheckTime && (now - this._lastRevokeCheckTime < 2500)) {
+    // Cache revocation check results for 2 seconds to prevent spamming Google Drive while remaining responsive
+    if (this._lastRevokeCheckTime && (now - this._lastRevokeCheckTime < 2000)) {
       return this._lastRevokeResult || false;
     }
     this._lastRevokeCheckTime = now;
 
     try {
       // 0. Inspect card_vault_active_sessions.json (multi-session registry)
-      const sessionsFile = await this.findFile(DRIVE_SESSIONS_FILENAME);
+      const sessionsFile = await this.findFile(DRIVE_SESSIONS_FILENAME, false);
       if (sessionsFile) {
         try {
           const content = await this.downloadFileContent(sessionsFile.id);
@@ -438,15 +434,11 @@ class DriveClient {
           const sessions = data.sessions || [];
           for (const s of sessions) {
             if (!s) continue;
-            // Only check explicitly matching sessionId
             if (sessionId && s.sessionId === sessionId) {
               const sStatus = (s.status || '').toUpperCase();
               if (sStatus === 'TERMINATED' || sStatus === 'REVOKED' || sStatus === 'LOCKED') {
-                const termTime = s.terminatedAt || s.lockedAt || 0;
-                if (!termTime || !sessionStartTime || termTime > sessionStartTime) {
-                  this._lastRevokeResult = true;
-                  return true;
-                }
+                this._lastRevokeResult = true;
+                return true;
               }
             }
           }
@@ -454,7 +446,7 @@ class DriveClient {
       }
 
       // 1. Inspect access request record (card_vault_access_request.json)
-      const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME);
+      const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME, false);
       if (reqFile) {
         try {
           const reqContent = await this.downloadFileContent(reqFile.id);
@@ -462,8 +454,9 @@ class DriveClient {
           const reqStatus = (req.status || '').toUpperCase();
           if (reqStatus === 'REVOKED' || reqStatus === 'LOCKED' || reqStatus === 'TERMINATED') {
             const reqTime = req.locked_at || req.revoked_at || req.terminated_at || 0;
-            // Strictly match THIS session's requestId AND ensure revocation timestamp was after session start
-            if (sessionId && req.requestId === sessionId && (!reqTime || !sessionStartTime || reqTime > sessionStartTime)) {
+            const matchesThisSession = sessionId && req.requestId === sessionId;
+            const isGlobalRevoke = !req.requestId && (!reqTime || !sessionStartTime || reqTime > sessionStartTime);
+            if (matchesThisSession || isGlobalRevoke) {
               this._lastRevokeResult = true;
               return true;
             }
@@ -538,10 +531,13 @@ class DriveClient {
     if (!this.token) return;
 
     try {
+      this._fileIdCache.delete(DRIVE_REQUEST_FILENAME);
+      this._fileIdCache.delete(DRIVE_SESSIONS_FILENAME);
+
       // Execute both Drive updates in parallel for fast lock execution
       const taskRequest = (async () => {
         try {
-          const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME);
+          const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME, false);
           if (reqFile) {
             try {
               const reqContent = await this.downloadFileContent(reqFile.id);
@@ -571,7 +567,7 @@ class DriveClient {
       const taskSessions = (async () => {
         try {
           let sessions = [];
-          const file = await this.findFile(DRIVE_SESSIONS_FILENAME);
+          const file = await this.findFile(DRIVE_SESSIONS_FILENAME, false);
           if (file) {
             try {
               const content = await this.downloadFileContent(file.id);

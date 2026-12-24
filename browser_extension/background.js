@@ -353,6 +353,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     await restoreSessionIfNeeded();
 
     if (action === 'GET_STATUS') {
+      if (memoryVault.isAuthorized && memoryVault.isUnlocked) {
+        await verifyMobileAuth();
+      }
       const suggestions = (memoryVault.isAuthorized && memoryVault.isUnlocked)
         ? organizeVaultItems(memoryVault.items)
         : { cards: [], bankAccounts: [], passwords: [] };
@@ -444,6 +447,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (action === 'GET_AUTOFILL_SUGGESTIONS') {
       try {
+        if (memoryVault.isAuthorized && memoryVault.isUnlocked) {
+          await verifyMobileAuth();
+        }
         const res = await handleGetAutofillSuggestions(payload);
         sendResponse(res);
       } catch (_) {
@@ -1024,5 +1030,14 @@ async function handleSaveNewPassword({ website, username, password, nickname, to
   return { success: true, updated: existingIndex >= 0, title: newItem.nickname };
 }
 
-// Periodic check every 4 seconds so revocations from mobile take effect promptly
+// Periodic check every 4 seconds while active, plus MV3 alarms & on-demand checks on popup/autofill
 setInterval(verifyMobileAuth, 4000);
+
+if (typeof chrome !== 'undefined' && chrome.alarms) {
+  chrome.alarms.create('tetherpass_auth_check', { periodInMinutes: 0.5 });
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === 'tetherpass_auth_check') {
+      verifyMobileAuth();
+    }
+  });
+}
