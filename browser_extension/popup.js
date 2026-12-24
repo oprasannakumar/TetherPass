@@ -291,11 +291,16 @@ function initUI() {
     });
   }
 
-  // Smooth second-by-second countdown timer for active session (zero network spam)
+  // Smooth second-by-second countdown timer for active session, plus 4s status sync
+  let statusSyncTick = 0;
   setInterval(() => {
     const unlockedView = document.getElementById('unlockedView');
     if (unlockedView && unlockedView.classList.contains('active')) {
       updateCountdownDisplay();
+      statusSyncTick++;
+      if (statusSyncTick % 4 === 0) {
+        refreshStatus();
+      }
     }
   }, 1000);
 

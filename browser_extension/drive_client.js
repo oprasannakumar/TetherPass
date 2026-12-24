@@ -129,6 +129,26 @@ class DriveClient {
         await chrome.storage.local.remove('googleOAuthToken');
       }
 
+      // Attempt silent non-interactive token refresh before failing
+      if (typeof chrome !== 'undefined' && chrome.identity?.getAuthToken) {
+        const refreshed = await new Promise((resolve) => {
+          chrome.identity.getAuthToken({ interactive: false }, (newTok) => {
+            if (!chrome.runtime.lastError && newTok) resolve(newTok);
+            else resolve(null);
+          });
+        });
+        if (refreshed) {
+          this.token = refreshed;
+          if (chrome.storage?.local) {
+            await chrome.storage.local.set({ googleOAuthToken: refreshed });
+          }
+          res = await fetch(url, { ...options, headers: makeHeaders(refreshed) });
+          if (res.status !== 401) {
+            return res;
+          }
+        }
+      }
+
       throw new Error('AUTH_EXPIRED: Google session expired or invalid credentials. Please sign in again.');
     }
 
