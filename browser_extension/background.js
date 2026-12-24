@@ -560,6 +560,7 @@ async function handlePollMobileApproval({ token, requestId, masterPassword }) {
 
   const check = await driveClient.checkAccessRequestStatus(requestId);
   if (check.status === 'APPROVED') {
+    const pollDetectedAt = Date.now();
     let effectivePassword = masterPassword;
     if (!effectivePassword && check.request_sealed_key) {
       try {
@@ -590,19 +591,24 @@ async function handlePollMobileApproval({ token, requestId, masterPassword }) {
     memoryVault.items = decryptedItems;
     memoryVault.lastSyncedAt = Date.now();
 
-    // Synchronize timer directly from Drive's canonical sessionStartTime & expiresAt
+    // Synchronize timer directly from Drive's server timestamps + decrypt elapsed time
     const nowDesktop = Date.now();
     const driveStart = check.sessionStartTime || check.approvedAt || nowDesktop;
     const durationMs = (check.expiresAt && driveStart)
       ? Math.max(60000, check.expiresAt - driveStart)
       : desktopSessionDurationMs;
-    const desktopAuthExpiresAt = nowDesktop + durationMs;
+    const serverElapsedMs = (check.serverNowMs && check.fileModifiedMs)
+      ? Math.max(0, check.serverNowMs - check.fileModifiedMs)
+      : 0;
+    const decryptElapsedMs = Math.max(0, nowDesktop - pollDetectedAt);
+    const effectiveStartDesktop = nowDesktop - serverElapsedMs - decryptElapsedMs;
+    const desktopAuthExpiresAt = effectiveStartDesktop + durationMs;
     memoryVault.authExpiresAt = desktopAuthExpiresAt;
     memoryVault.masterPassword = effectivePassword;
     memoryVault.activeRequestId = requestId;
     memoryVault.sessionId = sessionId;
     memoryVault.authMode = 'PUSH';
-    memoryVault.sessionStartTime = nowDesktop;
+    memoryVault.sessionStartTime = effectiveStartDesktop;
     memoryVault.driveSessionStartTime = driveStart;
 
     await persistSession();

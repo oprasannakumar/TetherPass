@@ -207,6 +207,9 @@ class DriveClient {
       throw new Error(`Drive download failed HTTP ${res.status}`);
     }
 
+    const dateHeader = res.headers.get('date');
+    this._lastServerDateMs = dateHeader ? Date.parse(dateHeader) : null;
+
     return await res.text();
   }
 
@@ -319,7 +322,7 @@ class DriveClient {
    * Polls Google Drive to check if mobile device approved the request.
    */
   async checkAccessRequestStatus(requestId) {
-    const file = await this.findFile(DRIVE_REQUEST_FILENAME);
+    const file = await this.findFile(DRIVE_REQUEST_FILENAME, false);
     if (!file) return { status: 'PENDING' };
 
     const content = await this.downloadFileContent(file.id);
@@ -343,6 +346,8 @@ class DriveClient {
       sessionStartTime: req.sessionStartTime || req.approvedAt,
       approvedAt: req.approvedAt,
       expiresAt: req.expiresAt,
+      fileModifiedMs: file.modifiedTime ? Date.parse(file.modifiedTime) : null,
+      serverNowMs: this._lastServerDateMs || null,
       message: req.message,
       request_sealed_key: req.request_sealed_key
     };
