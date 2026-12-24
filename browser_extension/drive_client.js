@@ -340,6 +340,7 @@ class DriveClient {
     return {
       status: req.status, // 'PENDING', 'APPROVED', 'DENIED', 'LOCKED', 'EXPIRED'
       requestedAt: req.requestedAt,
+      sessionStartTime: req.sessionStartTime || req.approvedAt,
       approvedAt: req.approvedAt,
       expiresAt: req.expiresAt,
       message: req.message,
@@ -660,13 +661,14 @@ class DriveClient {
         });
       }
 
-      const sessionsTask = file
-        ? this.updateFileContent(file.id, JSON.stringify({ version: 1, updatedAt: now, sessions }))
-        : this.createFile(DRIVE_SESSIONS_FILENAME, JSON.stringify({ version: 1, updatedAt: now, sessions }));
+      const sessionsTask = this.uploadOrUpdateFile(
+        DRIVE_SESSIONS_FILENAME,
+        JSON.stringify({ version: 1, updatedAt: now, sessions })
+      );
 
       // 2. Also update access request file if push/qr approval
       let reqTask = Promise.resolve();
-      const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME);
+      const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME, false);
       if (reqFile) {
         try {
           const reqContent = await this.downloadFileContent(reqFile.id);
@@ -675,7 +677,7 @@ class DriveClient {
             req.expiresAt = newExpiresAt;
             req.status = 'APPROVED';
             req.extendedAt = now;
-            reqTask = this.updateFileContent(reqFile.id, JSON.stringify(req));
+            reqTask = this.uploadOrUpdateFile(DRIVE_REQUEST_FILENAME, JSON.stringify(req));
           }
         } catch (_) {}
       }
@@ -687,29 +689,37 @@ class DriveClient {
   }
 
   /**
-   * Checks if session expiration was extended remotely from mobile app
+   * Fetches canonical sessionStartTime and expiresAt from Google Drive.
    */
-  async getRemoteSessionExpiresAt(sessionId, authMode) {
+  async getRemoteSessionInfo(sessionId, authMode) {
     if (!this.token) return null;
     try {
-      const file = await this.findFile(DRIVE_SESSIONS_FILENAME);
+      const file = await this.findFile(DRIVE_SESSIONS_FILENAME, false);
       if (file) {
         const content = await this.downloadFileContent(file.id);
         const data = JSON.parse(content);
         const sessions = data.sessions || [];
         for (const s of sessions) {
           if (s && s.sessionId === sessionId && s.status === 'ACTIVE' && s.expiresAt) {
-            return s.expiresAt;
+            return {
+              sessionStartTime: s.sessionStartTime || s.createdAt || null,
+              expiresAt: s.expiresAt
+            };
           }
         }
       }
 
       if (authMode === 'PUSH' || !authMode) {
-        const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME);
+        const reqFile = await this.findFile(DRIVE_REQUEST_FILENAME, false);
         if (reqFile) {
           const reqContent = await this.downloadFileContent(reqFile.id);
           const req = JSON.parse(reqContent);
-          if (req.status === 'APPROVED' && req.expiresAt) return req.expiresAt;
+          if (req.status === 'APPROVED' && (!sessionId || req.requestId === sessionId) && req.expiresAt) {
+            return {
+              sessionStartTime: req.sessionStartTime || req.approvedAt || null,
+              expiresAt: req.expiresAt
+            };
+          }
         }
       }
     } catch (_) {}

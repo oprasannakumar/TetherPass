@@ -621,6 +621,23 @@ class DriveService extends ChangeNotifier {
         return true; // Already processed by another linked mobile device
       }
 
+      // Ensure the cloud backup is up-to-date and encrypted with the current
+      // Master Password + Recovery Key BEFORE stamping sessionStartTime and
+      // marking the request APPROVED, so both timers start together.
+      if (approved &&
+          masterPassword != null &&
+          masterPassword.isNotEmpty &&
+          !databaseService.isDecoyMode) {
+        try {
+          final api = await _getDriveApi();
+          final existingBackup = await _findBackupFile(api);
+          await backup(
+            forceEmpty: existingBackup == null,
+            masterPassword: masterPassword,
+          );
+        } catch (_) {}
+      }
+
       final now = DateTime.now();
       final approvedAt = now.millisecondsSinceEpoch;
       final sessionExpiresAt = approvedAt + (30 * 60 * 1000); // Strict 30-minute session
@@ -643,6 +660,7 @@ class DriveService extends ChangeNotifier {
       final payloadMap = <String, dynamic>{
         'requestId': requestId,
         'status': approved ? 'APPROVED' : 'DENIED',
+        'sessionStartTime': approvedAt,
         'approvedAt': approvedAt,
         'expiresAt': sessionExpiresAt,
         'device': deviceName ?? 'Windows PC (TetherPass Extension)',
@@ -650,23 +668,6 @@ class DriveService extends ChangeNotifier {
       };
       if (requestSealedKey != null) {
         payloadMap['request_sealed_key'] = requestSealedKey;
-      }
-
-      // Ensure the cloud backup is up-to-date and encrypted with the current
-      // Master Password + Recovery Key BEFORE marking the request APPROVED,
-      // so the extension never downloads a stale or mismatched backup.
-      if (approved &&
-          masterPassword != null &&
-          masterPassword.isNotEmpty &&
-          !databaseService.isDecoyMode) {
-        try {
-          final api = await _getDriveApi();
-          final existingBackup = await _findBackupFile(api);
-          await backup(
-            forceEmpty: existingBackup == null,
-            masterPassword: masterPassword,
-          );
-        } catch (_) {}
       }
 
       await uploadTextFile(accessRequestFileName, jsonEncode(payloadMap));
@@ -820,6 +821,7 @@ class DriveService extends ChangeNotifier {
         'sessionId': sessionId,
         'deviceName': deviceName,
         'authMode': authMode,
+        'sessionStartTime': createdAt,
         'createdAt': createdAt,
         'expiresAt': expiresAt,
         'status': 'ACTIVE',

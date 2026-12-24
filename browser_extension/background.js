@@ -155,6 +155,7 @@ async function persistSession() {
     authExpiresAt: memoryVault.authExpiresAt,
     authMode: memoryVault.authMode,
     sessionStartTime: memoryVault.sessionStartTime,
+    driveSessionStartTime: memoryVault.driveSessionStartTime || null,
     activeRequestId: memoryVault.activeRequestId,
     sessionId: memoryVault.sessionId,
   };
@@ -203,6 +204,7 @@ async function restoreSessionIfNeeded() {
         masterPassword: memoryVault.masterPassword || null,
         authMode: sess.authMode || null,
         sessionStartTime: sess.sessionStartTime || now,
+        driveSessionStartTime: sess.driveSessionStartTime || null,
         activeRequestId: sess.activeRequestId || null,
         sessionId: sess.sessionId || null,
       };
@@ -255,15 +257,20 @@ async function verifyMobileAuth() {
       return;
     }
 
-    // Check if session was extended remotely from mobile
-    const remoteExpiresAt = await driveClient.getRemoteSessionExpiresAt(
+    // Sync session duration / extensions from Drive's canonical sessionStartTime & expiresAt
+    const remoteInfo = await driveClient.getRemoteSessionInfo(
       memoryVault.sessionId,
       memoryVault.authMode
     );
-    if (remoteExpiresAt && remoteExpiresAt > (memoryVault.authExpiresAt || 0)) {
-      memoryVault.authExpiresAt = remoteExpiresAt;
-      await persistSession();
-      notifyAllTabsStatusChange();
+    if (remoteInfo && remoteInfo.expiresAt) {
+      const remoteStart = remoteInfo.sessionStartTime || memoryVault.driveSessionStartTime || memoryVault.sessionStartTime;
+      const remoteDurationMs = Math.max(60000, remoteInfo.expiresAt - remoteStart);
+      const syncedExpiresAt = (memoryVault.sessionStartTime || Date.now()) + remoteDurationMs;
+      if (syncedExpiresAt > (memoryVault.authExpiresAt || 0) + 1500) {
+        memoryVault.authExpiresAt = syncedExpiresAt;
+        await persistSession();
+        notifyAllTabsStatusChange();
+      }
     }
   } catch (_) {
     // Soft error, rely on local timeout
@@ -583,21 +590,20 @@ async function handlePollMobileApproval({ token, requestId, masterPassword }) {
     memoryVault.items = decryptedItems;
     memoryVault.lastSyncedAt = Date.now();
 
-    // NTP clock synchronization: eliminate any seconds difference between Phone clock and PC clock
+    // Synchronize timer directly from Drive's canonical sessionStartTime & expiresAt
     const nowDesktop = Date.now();
-    let desktopAuthExpiresAt = nowDesktop + desktopSessionDurationMs;
-    if (check.expiresAt && check.approvedAt) {
-      const reqAt = check.requestedAt || (nowDesktop - 1500);
-      const halfRoundtrip = Math.max(0, Math.floor((nowDesktop - reqAt) / 2));
-      const clockOffset = check.approvedAt - (reqAt + halfRoundtrip);
-      desktopAuthExpiresAt = check.expiresAt - clockOffset;
-    }
+    const driveStart = check.sessionStartTime || check.approvedAt || nowDesktop;
+    const durationMs = (check.expiresAt && driveStart)
+      ? Math.max(60000, check.expiresAt - driveStart)
+      : desktopSessionDurationMs;
+    const desktopAuthExpiresAt = nowDesktop + durationMs;
     memoryVault.authExpiresAt = desktopAuthExpiresAt;
     memoryVault.masterPassword = effectivePassword;
     memoryVault.activeRequestId = requestId;
     memoryVault.sessionId = sessionId;
     memoryVault.authMode = 'PUSH';
     memoryVault.sessionStartTime = nowDesktop;
+    memoryVault.driveSessionStartTime = driveStart;
 
     await persistSession();
 
