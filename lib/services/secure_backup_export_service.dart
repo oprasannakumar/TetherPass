@@ -3,7 +3,6 @@ import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as enc;
-import 'package:pointycastle/export.dart' as pc;
 import '../models/vault_item.dart';
 import 'native_crypto_service.dart';
 
