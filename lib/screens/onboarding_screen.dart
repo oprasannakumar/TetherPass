@@ -275,6 +275,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           SecurePasswordField(
             controller: _passwordController,
             obscureText: _obscurePassword,
+            useSecureKeyboard: false,
             keyboardTitle: 'SET MASTER PASSKEY // SCRAMBLED',
             style: CyberTypography.mono(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
@@ -292,6 +293,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           SecurePasswordField(
             controller: _confirmController,
             obscureText: _obscureConfirm,
+            useSecureKeyboard: false,
             keyboardTitle: 'CONFIRM PASSKEY // SCRAMBLED',
             style: CyberTypography.mono(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
@@ -702,6 +704,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   SecurePasswordField(
                     controller: passwordCtrl,
                     obscureText: true,
+                    useSecureKeyboard: false,
                     keyboardTitle: 'MASTER PASSKEY // SCRAMBLED',
                     style: CyberTypography.mono(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
@@ -948,6 +951,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     SecurePasswordField(
                       controller: passwordCtrl,
                       obscureText: true,
+                      useSecureKeyboard: false,
                       keyboardTitle: 'BACKUP PASSKEY // SCRAMBLED',
                       style: CyberTypography.mono(color: Colors.white, fontSize: 14),
                       decoration: InputDecoration(

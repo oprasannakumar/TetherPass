@@ -72,6 +72,7 @@ class SecurePasswordField extends StatelessWidget {
   final VoidCallback? onSubmitted;
   final ValueChanged<String>? onChanged;
   final String keyboardTitle;
+  final bool useSecureKeyboard;
 
   const SecurePasswordField({
     super.key,
@@ -85,6 +86,7 @@ class SecurePasswordField extends StatelessWidget {
     this.onSubmitted,
     this.onChanged,
     this.keyboardTitle = 'SECURE SCRAMBLED KEYBOARD',
+    this.useSecureKeyboard = true,
   });
 
   @override
@@ -100,7 +102,7 @@ class SecurePasswordField extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: SecureKeyboardPrefs.enabledNotifier,
       builder: (context, isSecureKeyboardEnabled, _) {
-        if (!isSecureKeyboardEnabled) {
+        if (!useSecureKeyboard || !isSecureKeyboardEnabled) {
           return TextField(
             controller: controller,
             obscureText: obscureText,
@@ -333,6 +335,42 @@ class _SecureKeyboardSheetState extends State<_SecureKeyboardSheet> {
                       border: Border.all(color: CyberColors.laserCyan.withValues(alpha: 0.35)),
                     ),
                     child: const Icon(Icons.shuffle_rounded, color: CyberColors.laserCyan, size: 16),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                // Turn off scrambled keyboard & switch to system keyboard
+                Tooltip(
+                  message: 'Switch to System Keyboard',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () async {
+                      HapticFeedback.lightImpact();
+                      await SecureKeyboardPrefs.setEnabled(false);
+                      widget.onClose();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: CyberColors.elevatedSurface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.keyboard_alt_outlined, color: CyberColors.textMuted, size: 12),
+                          const SizedBox(width: 3),
+                          Text(
+                            'SYS',
+                            style: CyberTypography.mono(
+                              color: CyberColors.textMuted,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
