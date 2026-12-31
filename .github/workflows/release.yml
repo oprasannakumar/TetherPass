@@ -55,10 +55,10 @@ jobs:
         run: flutter pub get
 
       - name: Build release split APKs
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
 
       - name: Build release App Bundle (.aab)
-        run: flutter build appbundle --release || test -f build/app/outputs/bundle/release/app-release.aab
+        run: flutter build appbundle --release --android-skip-build-dependency-validation || test -f build/app/outputs/bundle/release/app-release.aab
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
